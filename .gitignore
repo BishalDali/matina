@@ -7,5 +7,7 @@ build/
 .env.local
 .pgdata/
 uploads/
+keys/
+*.pem
 *.log
 .DS_Store

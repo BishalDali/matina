@@ -8,6 +8,7 @@ import {
   OrderStatus,
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
+import { requireCustomerAuth } from '../middleware/customerAuth';
 import {
   calculateDeliveryFee,
   resolveProductPrice,
@@ -266,10 +267,11 @@ cartCheckoutRouter.post('/checkout/delivery-fee', async (req, res, next) => {
   }
 });
 
-cartCheckoutRouter.post('/orders', async (req, res, next) => {
+cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) => {
   try {
     const token = getOrCreateSessionToken(req, res);
     const input = checkoutSchema.parse(req.body);
+    const authCustomerId = req.customer!.sub;
 
     // Idempotency check to prevent duplicate order on repeated clicks
     const existingOrder = await prisma.order.findUnique({
@@ -414,7 +416,7 @@ cartCheckoutRouter.post('/orders', async (req, res, next) => {
       const order = await tx.order.create({
         data: {
           orderNumber,
-          customerId: customer.id,
+          customerId: authCustomerId || customer.id,
           customerName: input.customerName,
           phone: input.phone,
           email: input.email || null,
@@ -429,14 +431,18 @@ cartCheckoutRouter.post('/orders', async (req, res, next) => {
           couponCode: appliedCouponCode,
           deliveryFeeNpr,
           totalNpr,
-          paymentMethod: 'COD',
+          paymentMethod: input.paymentMethod,
+          paymentStatus: 'pending',
           status: 'confirmed',
           idempotencyKey: input.idempotencyKey,
           items: { create: orderItemsData },
           history: {
             create: {
               status: 'confirmed',
-              note: 'Order placed via Cash on Delivery',
+              note:
+                input.paymentMethod === 'FONEPAY'
+                  ? 'Order created — awaiting Checkout by Fonepay payment'
+                  : 'Order placed via Cash on Delivery',
             },
           },
         },

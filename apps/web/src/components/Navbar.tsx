@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Menu, Search, ShoppingBag, X, ChevronDown } from 'lucide-react';
+import { Menu, Search, ShoppingBag, User, X, ChevronDown } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useCart } from './CartContext';
+import { useCustomerAuth } from './CustomerAuthContext';
 
 interface NavData {
   categories: Array<{ id: string; name: string; slug: string }>;
@@ -27,6 +28,7 @@ interface NavData {
 
 export function Navbar() {
   const { cart } = useCart();
+  const { customer } = useCustomerAuth();
   const router = useRouter();
   const [nav, setNav] = useState<NavData>({
     categories: [],
@@ -187,6 +189,17 @@ export function Navbar() {
           >
             <Search className="h-5 w-5" />
           </button>
+
+          <Link
+            href={customer ? '/account' : '/login'}
+            aria-label="Account"
+            className="flex items-center gap-1.5 p-2 text-xs font-medium text-charcoal hover:text-terracotta"
+          >
+            <User className="h-5 w-5" />
+            <span className="hidden sm:inline">
+              {customer ? customer.fullName.split(' ')[0] : 'Sign In'}
+            </span>
+          </Link>
 
           <Link
             href="/cart"

@@ -20,10 +20,23 @@ export const checkoutSchema = z.object({
   streetTole: z.string().trim().min(2, 'Street / Tole is required').max(200),
   deliveryNotes: z.string().trim().max(500).optional().default(''),
   couponCode: z.string().trim().max(50).optional().default(''),
+  paymentMethod: z.enum(['COD', 'FONEPAY']).optional().default('COD'),
   idempotencyKey: z.string().trim().min(8).max(128),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+export const customerRegisterSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required').max(120),
+  phone: nepalPhoneSchema,
+  email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(100),
+});
+
+export const customerLoginSchema = z.object({
+  identifier: z.string().trim().min(3, 'Phone number or email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
 
 export const trackOrderSchema = z.object({
   orderNumber: z.string().trim().min(4, 'Order number is required').max(40),

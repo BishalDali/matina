@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   NEPAL_DISTRICTS_BY_PROVINCE,
@@ -9,10 +10,16 @@ import {
 } from '@matina/shared';
 import { apiFetch } from '@/lib/api';
 import { useCart } from '@/components/CartContext';
+import { useCustomerAuth } from '@/components/CustomerAuthContext';
+import {
+  CheckoutByFonepayLockup,
+  FonepayNetworkIcon,
+} from '@/components/FonepayBadge';
 
 export default function CheckoutPage() {
   const router = useRouter();
   const { cart, refreshCart } = useCart();
+  const { customer, loading: authLoading } = useCustomerAuth();
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -23,6 +30,7 @@ export default function CheckoutPage() {
   const [wardNo, setWardNo] = useState('');
   const [streetTole, setStreetTole] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'FONEPAY' | 'COD'>('FONEPAY');
 
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountNpr: number } | null>(null);
@@ -36,6 +44,14 @@ export default function CheckoutPage() {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
+
+  useEffect(() => {
+    if (customer) {
+      setCustomerName((prev) => prev || customer.fullName);
+      setPhone((prev) => prev || customer.phone);
+      setEmail((prev) => prev || customer.email || '');
+    }
+  }, [customer]);
 
   useEffect(() => {
     apiFetch<{ deliveryFeeNpr: number }>('/checkout/delivery-fee', {
@@ -76,7 +92,7 @@ export default function CheckoutPage() {
     setSubmitError('');
 
     try {
-      const order = await apiFetch<{ orderNumber: string }>('/orders', {
+      const order = await apiFetch<{ orderNumber: string; paymentMethod: string }>('/orders', {
         method: 'POST',
         body: JSON.stringify({
           customerName,
@@ -89,16 +105,57 @@ export default function CheckoutPage() {
           streetTole,
           deliveryNotes,
           couponCode: appliedCoupon?.code || '',
+          paymentMethod,
           idempotencyKey,
         }),
       });
       await refreshCart();
-      router.push(`/order-confirmation/${order.orderNumber}`);
+      if (order.paymentMethod === 'FONEPAY') {
+        router.push(`/pay/fonepay/${order.orderNumber}`);
+      } else {
+        router.push(`/order-confirmation/${order.orderNumber}`);
+      }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Could not place order');
       setSubmitting(false);
     }
   };
+
+  if (authLoading) {
+    return <div className="py-20 text-center text-sm">Checking account session...</div>;
+  }
+
+  if (!customer) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-20 text-center">
+        <div className="border border-cream bg-ivory p-8 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">
+            Account Required
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-medium text-charcoal">
+            Sign in to complete your purchase
+          </h1>
+          <p className="mt-3 text-sm text-charcoal/70">
+            For secure payment and order tracking, please sign in or create an account before checking out. Your shopping bag will be saved.
+          </p>
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <Link
+              href="/login?next=/checkout"
+              className="bg-terracotta px-7 py-3 text-xs font-semibold uppercase tracking-widest text-ivory hover:bg-maroon"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/register?next=/checkout"
+              className="border border-charcoal px-7 py-3 text-xs font-semibold uppercase tracking-widest text-charcoal hover:bg-charcoal hover:text-ivory"
+            >
+              Create Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (cart.items.length === 0) {
     return (
@@ -111,9 +168,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="font-serif text-4xl font-medium text-charcoal">
-        Checkout — Cash on Delivery
-      </h1>
+      <h1 className="font-serif text-4xl font-medium text-charcoal">Checkout</h1>
 
       <form onSubmit={handleSubmit} className="mt-8 grid gap-10 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -127,7 +182,6 @@ export default function CheckoutPage() {
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="Sita Maharjan"
                 />
               </div>
               <div>
@@ -137,7 +191,6 @@ export default function CheckoutPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="98XXXXXXXX"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -147,7 +200,6 @@ export default function CheckoutPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="you@example.com"
                 />
               </div>
             </div>
@@ -227,13 +279,54 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          <div className="border border-cream bg-stone/60 p-5 text-sm">
-            <p className="font-semibold uppercase tracking-wider text-charcoal">
-              Payment Method: Cash on Delivery (COD)
-            </p>
-            <p className="mt-1 text-xs text-charcoal/75">
-              Please keep the exact payable amount ready in cash upon delivery. Our courier will call your mobile number prior to arrival.
-            </p>
+          {/* Payment Method Selection */}
+          <div className="border border-cream bg-ivory p-6 space-y-4">
+            <h2 className="font-serif text-2xl">Select Payment Method</h2>
+
+            <label
+              className={`flex cursor-pointer items-center justify-between border p-4 transition-colors ${
+                paymentMethod === 'FONEPAY'
+                  ? 'border-[#CE2027] bg-red-50/40'
+                  : 'border-cream bg-white'
+              }`}
+            >
+              <div className="flex items-center gap-4">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === 'FONEPAY'}
+                  onChange={() => setPaymentMethod('FONEPAY')}
+                  className="accent-[#CE2027]"
+                />
+                <FonepayNetworkIcon className="h-9 w-9 shrink-0" />
+                <CheckoutByFonepayLockup />
+              </div>
+              <span className="hidden text-xs text-charcoal/65 sm:inline">
+                QR / Mobile Banking &amp; Wallets
+              </span>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-center justify-between border p-4 transition-colors ${
+                paymentMethod === 'COD'
+                  ? 'border-terracotta bg-stone/50'
+                  : 'border-cream bg-white'
+              }`}
+            >
+              <div className="flex items-center gap-4">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === 'COD'}
+                  onChange={() => setPaymentMethod('COD')}
+                  className="accent-terracotta"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-charcoal">Cash on Delivery (COD)</p>
+                  <p className="text-xs text-charcoal/65">Pay in cash when your order arrives</p>
+                </div>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -292,7 +385,7 @@ export default function CheckoutPage() {
               <span>{deliveryFeeNpr === 0 ? 'FREE' : formatNPR(deliveryFeeNpr)}</span>
             </div>
             <div className="flex justify-between border-t border-cream pt-3 text-base font-semibold">
-              <span>Total Payable (COD)</span>
+              <span>Total Payable</span>
               <span>{formatNPR(totalPayable)}</span>
             </div>
           </div>
@@ -306,9 +399,17 @@ export default function CheckoutPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-6 w-full bg-terracotta py-3.5 text-xs font-semibold uppercase tracking-[0.2em] text-ivory hover:bg-maroon disabled:opacity-50"
+            className={`mt-6 w-full py-3.5 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:opacity-50 ${
+              paymentMethod === 'FONEPAY'
+                ? 'bg-[#CE2027] hover:bg-[#b01b21]'
+                : 'bg-terracotta hover:bg-maroon'
+            }`}
           >
-            {submitting ? 'Placing Order...' : 'Place COD Order'}
+            {submitting
+              ? 'Processing...'
+              : paymentMethod === 'FONEPAY'
+              ? 'Pay with Checkout by Fonepay'
+              : 'Place COD Order'}
           </button>
         </div>
       </form>
