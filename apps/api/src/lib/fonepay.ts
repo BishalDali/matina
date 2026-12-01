@@ -11,6 +11,7 @@ const FONEPAY_TERMINAL_ID = process.env.FONEPAY_TERMINAL_ID || '';
 const FONEPAY_PRIVATE_KEY = process.env.FONEPAY_PRIVATE_KEY || '';
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
+let inFlightTokenPromise: Promise<string> | null = null;
 
 function formatPkcs8Pem(rawKey: string): string {
   const trimmed = rawKey.trim();
@@ -42,54 +43,96 @@ export function signFonepayPayload(payload: string): string {
   return signer.sign(pem, 'base64');
 }
 
-export async function getFonepayToken(): Promise<string> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt) {
+export async function getFonepayToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedToken && Date.now() < cachedToken.expiresAt) {
     return cachedToken.token;
+  }
+
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
   }
 
   if (!isFonepayConfigured()) {
     throw new Error('Fonepay credentials are not configured on the server.');
   }
 
-  const rawBody = JSON.stringify({
-    username: FONEPAY_USERNAME,
-    password: FONEPAY_PASSWORD,
-  });
-  const basicAuth =
-    'Basic ' +
-    Buffer.from(`${FONEPAY_USERNAME}:${FONEPAY_PASSWORD}`, 'utf8').toString('base64');
-  const signature = signFonepayPayload(rawBody);
+  inFlightTokenPromise = (async () => {
+    const rawBody = JSON.stringify({
+      username: FONEPAY_USERNAME,
+      password: FONEPAY_PASSWORD,
+    });
+    const basicAuth =
+      'Basic ' +
+      Buffer.from(`${FONEPAY_USERNAME}:${FONEPAY_PASSWORD}`, 'utf8').toString('base64');
+    const signature = signFonepayPayload(rawBody);
 
-  const res = await fetch(`${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: basicAuth,
-      signature,
-    },
-    body: rawBody,
-  });
+    const res = await fetch(`${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: basicAuth,
+        signature,
+      },
+      body: rawBody,
+    });
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Fonepay OAuth login failed (${res.status}): ${text}`);
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Fonepay OAuth login failed (${res.status}): ${text}`);
+    }
+
+    const data = (await res.json()) as {
+      accessToken: string;
+      expiresIn?: number;
+    };
+
+    const bearer = data.accessToken.startsWith('Bearer ')
+      ? data.accessToken
+      : `Bearer ${data.accessToken}`;
+    const ttlMs = Math.max(60, (data.expiresIn ?? 3600) - 60) * 1000;
+
+    cachedToken = {
+      token: bearer,
+      expiresAt: Date.now() + ttlMs,
+    };
+    return bearer;
+  })();
+
+  try {
+    return await inFlightTokenPromise;
+  } finally {
+    inFlightTokenPromise = null;
+  }
+}
+
+async function fonepayFetchWithRetry(
+  path: string,
+  options: { method: 'GET' | 'POST'; body?: string; extraHeaders?: Record<string, string> }
+): Promise<Response> {
+  const payloadToSign = options.body ?? '';
+  const signature = signFonepayPayload(payloadToSign);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await getFonepayToken(attempt > 0);
+    const res = await fetch(`${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}${path}`, {
+      method: options.method,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: token,
+        signature,
+        ...(options.extraHeaders || {}),
+      },
+      body: options.body,
+    });
+
+    if (res.status === 401 && attempt === 0) {
+      cachedToken = null;
+      continue;
+    }
+    return res;
   }
 
-  const data = (await res.json()) as {
-    accessToken: string;
-    expiresIn?: number;
-  };
-
-  const bearer = data.accessToken.startsWith('Bearer ')
-    ? data.accessToken
-    : `Bearer ${data.accessToken}`;
-  const ttlMs = Math.max(60, (data.expiresIn ?? 3600) - 60) * 1000;
-
-  cachedToken = {
-    token: bearer,
-    expiresAt: Date.now() + ttlMs,
-  };
-  return bearer;
+  throw new Error('Fonepay authentication failed after retry');
 }
 
 export interface FonepayBank {
@@ -101,21 +144,14 @@ export interface FonepayBank {
 }
 
 export async function fetchFonepayBanks(mobileNo?: string): Promise<FonepayBank[]> {
-  const token = await getFonepayToken();
-  const signature = signFonepayPayload('');
-
-  const headers: Record<string, string> = {
-    paymentMode: 'INTENT',
-    Authorization: token,
-    signature,
-  };
+  const extraHeaders: Record<string, string> = { paymentMode: 'INTENT' };
   if (mobileNo) {
-    headers.mobileNo = mobileNo;
+    extraHeaders.mobileNo = mobileNo;
   }
 
-  const res = await fetch(`${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}/banks/list`, {
+  const res = await fonepayFetchWithRetry('/banks/list', {
     method: 'GET',
-    headers,
+    extraHeaders,
   });
 
   if (!res.ok) {
@@ -145,7 +181,6 @@ export async function generateFonepayIntentQr(params: {
   billId: string;
   referenceLabel: string;
 }): Promise<FonepayQrResponse> {
-  const token = await getFonepayToken();
   const rawBody = JSON.stringify({
     amount: Number(params.amount.toFixed(2)),
     billId: params.billId,
@@ -154,20 +189,11 @@ export async function generateFonepayIntentQr(params: {
     referenceLabel: params.referenceLabel,
     qrType: 'INTENT_QR',
   });
-  const signature = signFonepayPayload(rawBody);
 
-  const res = await fetch(
-    `${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}/generate-intent-qr`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: token,
-        signature,
-      },
-      body: rawBody,
-    }
-  );
+  const res = await fonepayFetchWithRetry('/generate-intent-qr', {
+    method: 'POST',
+    body: rawBody,
+  });
 
   if (!res.ok) {
     const text = await res.text();
@@ -190,25 +216,15 @@ export interface FonepayStatusResponse {
 export async function checkFonepayPaymentStatus(
   referenceLabel: string
 ): Promise<FonepayStatusResponse> {
-  const token = await getFonepayToken();
   const rawBody = JSON.stringify({
     terminalId: FONEPAY_TERMINAL_ID,
     referenceLabel,
   });
-  const signature = signFonepayPayload(rawBody);
 
-  const res = await fetch(
-    `${FONEPAY_BASE_URL}${FONEPAY_BASE_PATH}/thirdPartyDynamicQrGetStatus`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: token,
-        signature,
-      },
-      body: rawBody,
-    }
-  );
+  const res = await fonepayFetchWithRetry('/thirdPartyDynamicQrGetStatus', {
+    method: 'POST',
+    body: rawBody,
+  });
 
   if (!res.ok) {
     const text = await res.text();

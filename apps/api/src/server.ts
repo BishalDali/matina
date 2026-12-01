@@ -18,6 +18,7 @@ import { fonepayRouter } from './routes/fonepay';
 import { errorHandler } from './middleware/error';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = parseInt(process.env.PORT || '4000', 10);
 
 const allowedOrigins = (
