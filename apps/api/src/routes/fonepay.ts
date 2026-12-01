@@ -160,10 +160,16 @@ fonepayRouter.post(
         });
       }
 
+      const rawMsg = statusRes.paymentMessage || '';
+      const friendlyMsg =
+        !rawMsg || rawMsg.toLowerCase().includes('not found')
+          ? 'Payment not received yet. Please complete payment in your banking app and click Check Status again.'
+          : rawMsg;
+
       return res.json({
         paid: false,
         paymentStatus: statusRes.paymentStatus || 'pending',
-        message: statusRes.paymentMessage || 'Payment is still pending.',
+        message: friendlyMsg,
       });
     } catch (err) {
       next(err);
