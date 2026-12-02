@@ -20,7 +20,7 @@ export interface ProductCardProps {
 export function ProductCard({ product }: { product: ProductCardProps }) {
   return (
     <Link href={`/product/${product.slug}`} className="group block">
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-stone">
+      <div className="relative aspect-[3/4] w-full overflow-hidden">
         {product.imageUrl ? (
           <img
             src={product.imageUrl}
@@ -29,7 +29,7 @@ export function ProductCard({ product }: { product: ProductCardProps }) {
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-charcoal/40">
+          <div className="flex h-full items-center justify-center bg-stone text-xs text-charcoal/40">
             No image
           </div>
         )}

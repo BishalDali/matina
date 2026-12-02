@@ -114,7 +114,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
       <div className="grid gap-10 lg:grid-cols-2">
         {/* Image Gallery */}
         <div>
-          <div className="aspect-[3/4] overflow-hidden bg-stone">
+          <div className={`aspect-[3/4] overflow-hidden ${activeImage ? '' : 'bg-stone'}`}>
             {activeImage && (
               <img
                 src={activeImage}

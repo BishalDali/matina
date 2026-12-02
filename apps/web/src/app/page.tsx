@@ -141,7 +141,7 @@ export default async function HomePage() {
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                   {data!.categories.map((cat) => (
                     <Link key={cat.id} href={`/category/${cat.slug}`} className="group block">
-                      <div className="aspect-[3/4] overflow-hidden bg-stone">
+                      <div className={`aspect-[3/4] overflow-hidden ${cat.imageUrl ? '' : 'bg-stone'}`}>
                         {cat.imageUrl && (
                           <img
                             src={cat.imageUrl}
@@ -302,7 +302,7 @@ export default async function HomePage() {
                         href={post.permalink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="group aspect-square overflow-hidden bg-stone"
+                        className="group aspect-square overflow-hidden"
                       >
                         <img
                           src={post.mediaUrl}

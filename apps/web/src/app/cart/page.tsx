@@ -30,7 +30,7 @@ export default function CartPage() {
           <div className="divide-y divide-cream lg:col-span-2">
             {cart.items.map((item) => (
               <div key={item.id} className="flex gap-5 py-6">
-                <Link href={`/product/${item.productSlug}`} className="h-28 w-24 shrink-0 bg-stone">
+                <Link href={`/product/${item.productSlug}`} className={`h-28 w-24 shrink-0 ${item.imageUrl ? '' : 'bg-stone'}`}>
                   {item.imageUrl && (
                     <img
                       src={item.imageUrl}
