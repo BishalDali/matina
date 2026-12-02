@@ -69,6 +69,12 @@ export function SectionsPage() {
     load();
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this homepage section?')) return;
+    await adminFetch(`/admin/sections/${id}`, { method: 'DELETE' });
+    load();
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -110,13 +116,22 @@ export function SectionsPage() {
                   </button>
                 </td>
                 <td className="p-3">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(s)}
-                    className="text-xs font-semibold text-terracotta hover:underline"
-                  >
-                    Edit &amp; Preview
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(s)}
+                      className="text-xs font-semibold text-terracotta hover:underline"
+                    >
+                      Edit &amp; Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(s.id)}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

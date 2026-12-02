@@ -196,6 +196,20 @@ customWearRouter.patch(
   }
 );
 
+customWearRouter.delete(
+  '/admin/custom-orders/:id',
+  requireAdminAuth,
+  requirePermission('orders:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.customOrderRequest.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 // Admin: manage customizable garment templates
 customWearRouter.get(
   '/admin/custom-templates',
@@ -241,6 +255,20 @@ customWearRouter.patch(
           data: req.body,
         })
       );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+customWearRouter.delete(
+  '/admin/custom-templates/:id',
+  requireAdminAuth,
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.customWearTemplate.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }

@@ -19,7 +19,7 @@ export function CrudResourcePage({
   createFields,
   allowCreate = true,
   allowEdit = true,
-  allowDelete = false,
+  allowDelete = true,
   toggleField,
   previewType,
 }: {
@@ -92,8 +92,13 @@ export function CrudResourcePage({
   };
 
   const handleDelete = async (id: string) => {
-    await adminFetch(`${endpoint}/${id}`, { method: 'DELETE' });
-    load();
+    if (!window.confirm('Are you sure you want to delete this item?')) return;
+    try {
+      await adminFetch(`${endpoint}/${id}`, { method: 'DELETE' });
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Cannot delete this item');
+    }
   };
 
   const handleToggle = async (row: Record<string, any>) => {

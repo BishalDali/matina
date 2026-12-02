@@ -62,6 +62,12 @@ export function OrdersPage() {
     loadOrders();
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this order? Stock will be restored if not cancelled.')) return;
+    await adminFetch(`/admin/orders/${id}`, { method: 'DELETE' });
+    loadOrders();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -109,13 +115,22 @@ export function OrdersPage() {
                 <td className="p-3 text-xs font-semibold">{ORDER_STATUS_LABELS[o.status]}</td>
                 <td className="p-3 text-xs text-gray-500">{new Date(o.createdAt).toLocaleDateString()}</td>
                 <td className="p-3">
-                  <button
-                    type="button"
-                    onClick={() => { setSelected(o); setNextStatus(o.status); }}
-                    className="text-xs font-semibold text-terracotta hover:underline"
-                  >
-                    Manage
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => { setSelected(o); setNextStatus(o.status); }}
+                      className="text-xs font-semibold text-terracotta hover:underline"
+                    >
+                      Manage
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(o.id)}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

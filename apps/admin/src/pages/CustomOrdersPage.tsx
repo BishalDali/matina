@@ -66,6 +66,12 @@ export function CustomOrdersPage() {
     load();
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this custom design request?')) return;
+    await adminFetch(`/admin/custom-orders/${id}`, { method: 'DELETE' });
+    load();
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -117,13 +123,22 @@ export function CustomOrdersPage() {
                 <td className="p-3 font-medium">{formatNPR(r.estimatedPriceNpr)}</td>
                 <td className="p-3 text-xs font-semibold uppercase">{r.status.replace('_', ' ')}</td>
                 <td className="p-3">
-                  <button
-                    type="button"
-                    onClick={() => openDetail(r)}
-                    className="text-xs font-semibold text-terracotta hover:underline"
-                  >
-                    Inspect Design
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openDetail(r)}
+                      className="text-xs font-semibold text-terracotta hover:underline"
+                    >
+                      Inspect Design
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(r.id)}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

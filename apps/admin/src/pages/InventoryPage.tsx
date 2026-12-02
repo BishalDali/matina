@@ -40,6 +40,12 @@ export function InventoryPage() {
     load();
   };
 
+  const handleDeleteVariant = async (variantId: string) => {
+    if (!window.confirm('Delete this variant and its inventory record?')) return;
+    await adminFetch(`/admin/variants/${variantId}`, { method: 'DELETE' });
+    load();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -117,6 +123,13 @@ export function InventoryPage() {
                     className="border px-2.5 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-40"
                   >
                     -1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteVariant(r.variantId)}
+                    className="ml-2 text-xs text-red-600 hover:underline"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>

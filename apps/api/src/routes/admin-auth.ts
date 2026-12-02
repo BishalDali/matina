@@ -159,3 +159,20 @@ adminAuthRouter.patch(
     }
   }
 );
+
+adminAuthRouter.delete(
+  '/users/:id',
+  requireAdminAuth,
+  requirePermission('*'),
+  async (req, res, next) => {
+    try {
+      if (req.admin?.sub === req.params.id) {
+        return res.status(400).json({ error: 'Cannot delete your own active account' });
+      }
+      await prisma.adminUser.delete({ where: { id: req.params.id } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);

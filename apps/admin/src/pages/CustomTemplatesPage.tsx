@@ -132,6 +132,16 @@ export function CustomTemplatesPage() {
     load();
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this custom mockup template?')) return;
+    try {
+      await adminFetch(`/admin/custom-templates/${id}`, { method: 'DELETE' });
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Cannot delete template with existing requests');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -193,13 +203,22 @@ export function CustomTemplatesPage() {
                   </button>
                 </td>
                 <td className="p-3">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(t)}
-                    className="flex items-center gap-1 text-xs font-semibold text-terracotta hover:underline"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" /> Edit Colours &amp; Mockups
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(t)}
+                      className="flex items-center gap-1 text-xs font-semibold text-terracotta hover:underline"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" /> Edit Colours &amp; Mockups
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(t.id)}
+                      className="flex items-center gap-1 text-xs text-red-600 hover:underline"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

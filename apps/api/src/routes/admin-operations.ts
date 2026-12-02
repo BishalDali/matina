@@ -115,6 +115,34 @@ adminOperationsRouter.get(
   }
 );
 
+adminOperationsRouter.delete(
+  '/orders/:id',
+  requirePermission('orders:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUniqueOrThrow({
+          where: { id: req.params.id },
+          include: { items: true },
+        });
+        if (!['cancelled', 'returned'].includes(order.status)) {
+          for (const item of order.items) {
+            if (!item.variantId) continue;
+            await tx.inventory.update({
+              where: { variantId: item.variantId },
+              data: { availableQty: { increment: item.quantity } },
+            });
+          }
+        }
+        await tx.order.delete({ where: { id: order.id } });
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminOperationsRouter.patch(
   '/orders/:id/status',
   requirePermission('orders:write'),
@@ -187,6 +215,34 @@ adminOperationsRouter.patch(
         data: { internalNotes },
       });
       res.json(order);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminOperationsRouter.delete(
+  '/orders/:id',
+  requirePermission('orders:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUniqueOrThrow({
+          where: { id: req.params.id },
+          include: { items: true },
+        });
+        if (!['cancelled', 'returned'].includes(order.status)) {
+          for (const item of order.items) {
+            if (!item.variantId) continue;
+            await tx.inventory.update({
+              where: { variantId: item.variantId },
+              data: { availableQty: { increment: item.quantity } },
+            });
+          }
+        }
+        await tx.order.delete({ where: { id: order.id } });
+      });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }
@@ -326,6 +382,15 @@ adminOperationsRouter.patch('/sections/:id', requirePermission('sections:write')
   }
 });
 
+adminOperationsRouter.delete('/sections/:id', requirePermission('sections:write'), async (req, res, next) => {
+  try {
+    await prisma.homepageSection.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Instagram, Shipping, Customers, Pages, Settings
 adminOperationsRouter.get('/instagram', requirePermission('instagram:read'), async (_req, res, next) => {
   try {
@@ -380,6 +445,24 @@ adminOperationsRouter.post('/shipping-rules', requirePermission('*'), async (req
   }
 });
 
+adminOperationsRouter.delete('/shipping-rules/:id', requirePermission('*'), async (req, res, next) => {
+  try {
+    await prisma.shippingRule.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.delete('/customers/:id', requirePermission('customers:read'), async (req, res, next) => {
+  try {
+    await prisma.customer.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 adminOperationsRouter.get('/pages', requirePermission('pages:read'), async (_req, res, next) => {
   try {
     res.json(await prisma.contentPage.findMany({ orderBy: { updatedAt: 'desc' } }));
@@ -404,6 +487,15 @@ adminOperationsRouter.patch('/pages/:id', requirePermission('pages:write'), asyn
         data: req.body,
       })
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.delete('/pages/:id', requirePermission('pages:write'), async (req, res, next) => {
+  try {
+    await prisma.contentPage.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

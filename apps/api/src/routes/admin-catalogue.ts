@@ -301,6 +301,19 @@ adminCatalogueRouter.post(
   }
 );
 
+adminCatalogueRouter.delete(
+  '/variants/:variantId',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.productVariant.delete({ where: { id: req.params.variantId } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminCatalogueRouter.patch(
   '/products/:id',
   requirePermission('products:write'),
@@ -384,6 +397,19 @@ adminCatalogueRouter.post(
         return variant;
       });
       res.status(201).json(created);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.delete(
+  '/variants/:variantId',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.productVariant.delete({ where: { id: req.params.variantId } });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }
@@ -552,6 +578,19 @@ adminCatalogueRouter.post(
         data: { name: name.trim(), hex },
       });
       res.status(201).json(created);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.delete(
+  '/variants/:variantId',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.productVariant.delete({ where: { id: req.params.variantId } });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }
