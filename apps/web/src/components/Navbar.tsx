@@ -17,6 +17,12 @@ interface NavData {
     link?: string;
     backgroundColor?: string;
     textColor?: string;
+    isBold?: boolean;
+    isItalic?: boolean;
+    isUnderline?: boolean;
+    textTransform?: 'uppercase' | 'none' | 'capitalize';
+    fontSize?: string;
+    letterSpacing?: 'normal' | 'wider' | 'widest';
   } | null;
   brand: {
     name?: string;
@@ -69,14 +75,24 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-cream bg-ivory/95 backdrop-blur">
       {nav.announcement?.isVisible && nav.announcement.text && (
         <div
-          className="px-4 py-2 text-center text-xs tracking-wider uppercase"
+          className={`px-4 py-2 text-center ${nav.announcement.isBold ? 'font-bold' : 'font-normal'} ${
+            nav.announcement.isItalic ? 'italic' : ''
+          } ${nav.announcement.isUnderline ? 'underline' : ''} ${
+            nav.announcement.letterSpacing === 'widest'
+              ? 'tracking-widest'
+              : nav.announcement.letterSpacing === 'normal'
+              ? 'tracking-normal'
+              : 'tracking-wider'
+          }`}
           style={{
             backgroundColor: nav.announcement.backgroundColor || '#8B3A2B',
             color: nav.announcement.textColor || '#FAF7F2',
+            fontSize: nav.announcement.fontSize || '12px',
+            textTransform: nav.announcement.textTransform || 'uppercase',
           }}
         >
           {nav.announcement.link ? (
-            <Link href={nav.announcement.link} className="hover:underline">
+            <Link href={nav.announcement.link} className="hover:opacity-85">
               {nav.announcement.text}
             </Link>
           ) : (
