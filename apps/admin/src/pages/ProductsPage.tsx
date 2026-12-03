@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { ArrowLeft, ArrowRight, Edit2, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Edit2, Star, Trash2, Upload, X } from 'lucide-react';
 import { formatNPR, calculateDiscountPercent } from '@matina/shared';
 import { adminFetch } from '../lib/api';
 import { ImageUploader } from '../components/ImageUploader';
@@ -14,6 +14,7 @@ interface ProductRow {
   fullDescription: string | null;
   fabricCare: string | null;
   basePriceNpr: number;
+  isFeatured: boolean;
   status: 'draft' | 'published' | 'archived';
   category: { id: string; name: string };
   collections: Array<{ collection: { id: string; name: string } }>;
@@ -39,6 +40,7 @@ export function ProductsPage() {
   const [shortDescription, setShortDescription] = useState('');
   const [fullDescription, setFullDescription] = useState('');
   const [fabricCare, setFabricCare] = useState('');
+  const [isFeatured, setIsFeatured] = useState(false);
   const [displayImage, setDisplayImage] = useState('');
   const [hoverImage, setHoverImage] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
@@ -78,6 +80,7 @@ export function ProductsPage() {
     setShortDescription('');
     setFullDescription('');
     setFabricCare('');
+    setIsFeatured(false);
     setDisplayImage('');
     setHoverImage('');
     setGalleryImages([]);
@@ -97,6 +100,7 @@ export function ProductsPage() {
     setShortDescription(p.shortDescription || '');
     setFullDescription(p.fullDescription || '');
     setFabricCare(p.fabricCare || '');
+    setIsFeatured(Boolean(p.isFeatured));
     const frontImg = p.images.find((i) => i.imageType === 'front') ?? p.images[0];
     const backImg =
       p.images.find((i) => i.imageType === 'back' && i.id !== frontImg?.id) ??
@@ -178,6 +182,7 @@ export function ProductsPage() {
           shortDescription,
           fullDescription,
           fabricCare,
+          isFeatured,
           basePriceNpr: Number(basePriceNpr),
           images: validImages,
         }),
@@ -194,6 +199,7 @@ export function ProductsPage() {
           shortDescription,
           fullDescription,
           fabricCare,
+          isFeatured,
           basePriceNpr: Number(basePriceNpr),
           status: 'published',
           images: validImages,
@@ -257,6 +263,14 @@ export function ProductsPage() {
     load();
   };
 
+  const toggleFeatured = async (p: ProductRow) => {
+    await adminFetch(`/admin/products/${p.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isFeatured: !p.isFeatured }),
+    });
+    load();
+  };
+
   const toggleCollection = (id: string) => {
     setSelectedCollections((prev) =>
       prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
@@ -291,6 +305,7 @@ export function ProductsPage() {
               <th className="p-3">Category</th>
               <th className="p-3">Price</th>
               <th className="p-3">Variants / Stock</th>
+              <th className="p-3">Featured</th>
               <th className="p-3">Status</th>
               <th className="p-3">Actions</th>
             </tr>
@@ -310,6 +325,21 @@ export function ProductsPage() {
                   <td className="p-3">{p.category.name}</td>
                   <td className="p-3">{formatNPR(p.basePriceNpr)}</td>
                   <td className="p-3 text-xs">{p.variants.length} variants ({totalStock} units)</td>
+                  <td className="p-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleFeatured(p)}
+                      title={p.isFeatured ? 'Remove from Hero Rail & Featured' : 'Feature on Hero Rail & Homepage'}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition ${
+                        p.isFeatured
+                          ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                          : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      }`}
+                    >
+                      <Star className={`h-3.5 w-3.5 ${p.isFeatured ? 'fill-amber-500 text-amber-600' : ''}`} />
+                      {p.isFeatured ? 'Featured' : 'Standard'}
+                    </button>
+                  </td>
                   <td className="p-3">
                     <button
                       type="button"
@@ -394,6 +424,17 @@ export function ProductsPage() {
                 <textarea rows={2} value={shortDescription} onChange={(e) => setShortDescription(e.target.value)} placeholder="Short description..." className="w-full border px-3 py-2 text-sm" />
                 <textarea rows={2} value={fullDescription} onChange={(e) => setFullDescription(e.target.value)} placeholder="Full description..." className="w-full border px-3 py-2 text-sm" />
                 <input value={fabricCare} onChange={(e) => setFabricCare(e.target.value)} placeholder="Fabric & care details..." className="w-full border px-3 py-2 text-sm" />
+
+                <label className="flex cursor-pointer items-center gap-2.5 border border-amber-200 bg-amber-50/50 px-3 py-2.5 text-xs font-medium text-charcoal">
+                  <input
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => setIsFeatured(e.target.checked)}
+                    className="accent-terracotta"
+                  />
+                  <Star className={`h-3.5 w-3.5 ${isFeatured ? 'fill-amber-500 text-amber-600' : 'text-gray-400'}`} />
+                  Feature this product (shown on Interactive Hero Rail &amp; Featured Products)
+                </label>
 
                 <div className="space-y-4 border-t pt-3">
                   <div>

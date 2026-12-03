@@ -116,9 +116,10 @@ storefrontRouter.get('/home', async (_req, res, next) => {
       banners,
       categories,
       collections,
-      featuredProducts,
+      featuredOnly,
       instagramPosts,
       announcementSetting,
+      heroRailSetting,
     ] = await Promise.all([
       prisma.homepageSection.findMany({
         where: { isVisible: true },
@@ -141,9 +142,9 @@ storefrontRouter.get('/home', async (_req, res, next) => {
         orderBy: { displayOrder: 'asc' },
       }),
       prisma.product.findMany({
-        where: { status: 'published' },
-        orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }, { createdAt: 'desc' }],
-        take: 8,
+        where: { status: 'published', isFeatured: true },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+        take: 12,
         include: {
           category: { select: { id: true, name: true, slug: true } },
           images: { orderBy: { displayOrder: 'asc' }, take: 4 },
@@ -157,10 +158,27 @@ storefrontRouter.get('/home', async (_req, res, next) => {
         take: 6,
       }),
       prisma.siteSetting.findUnique({ where: { key: 'announcement_bar' } }),
+      prisma.siteSetting.findUnique({ where: { key: 'hero_rail' } }),
     ]);
+
+    const featuredProducts =
+      featuredOnly.length > 0
+        ? featuredOnly
+        : await prisma.product.findMany({
+            where: { status: 'published' },
+            orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+            take: 8,
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              images: { orderBy: { displayOrder: 'asc' }, take: 4 },
+              offers: true,
+              variants: { include: { inventory: true } },
+            },
+          });
 
     res.json({
       announcement: announcementSetting?.valueJson ?? null,
+      heroRail: heroRailSetting?.valueJson ?? null,
       sections,
       heroBanners: banners.filter((b) => b.placement === 'hero'),
       promoBanners: banners.filter((b) => b.placement === 'promotion'),

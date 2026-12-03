@@ -1,9 +1,20 @@
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { ProductCard, ProductCardProps } from '@/components/ProductCard';
-import { MatinaRailHero } from '@/components/MatinaRailHero';
+import { MatinaRailHero, CustomRailItem } from '@/components/MatinaRailHero';
 
 interface HomeResponse {
+  heroRail?: {
+    enabled?: boolean;
+    eyebrow?: string;
+    heading?: string;
+    subheading?: string;
+    ctaText?: string;
+    ctaLink?: string;
+    autoplay?: boolean;
+    hangerStyle?: 'wood' | 'matte';
+    railItems?: CustomRailItem[];
+  } | null;
   sections: Array<{
     id: string;
     sectionType: string;
@@ -83,16 +94,25 @@ export default async function HomePage() {
     <div>
       {data.sections.map((section) => {
         switch (section.sectionType) {
-          case 'hero':
-            if (data!.featuredProducts.length > 0) {
+          case 'hero': {
+            const rail = data!.heroRail;
+            const railEnabled = rail ? rail.enabled !== false : true;
+            const hasRailContent =
+              data!.featuredProducts.length > 0 ||
+              (rail?.railItems && rail.railItems.some((i) => Boolean(i.imageUrl)));
+            if (railEnabled && hasRailContent) {
               return (
                 <MatinaRailHero
                   key={section.id}
                   products={data!.featuredProducts}
-                  heading={hero?.heading}
-                  subheading={hero?.subheading}
-                  ctaText={hero?.ctaText}
-                  ctaLink={hero?.ctaLink}
+                  customItems={rail?.railItems || []}
+                  eyebrow={rail?.eyebrow}
+                  heading={rail?.heading || hero?.heading}
+                  subheading={rail?.subheading || hero?.subheading}
+                  ctaText={rail?.ctaText || hero?.ctaText}
+                  ctaLink={rail?.ctaLink || hero?.ctaLink}
+                  autoplay={rail?.autoplay ?? true}
+                  hangerStyle={rail?.hangerStyle || 'wood'}
                 />
               );
             }
@@ -134,6 +154,7 @@ export default async function HomePage() {
                 </div>
               </section>
             );
+          }
 
           case 'categories':
             return (

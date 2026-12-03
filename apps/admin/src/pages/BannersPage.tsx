@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Monitor, Smartphone, Trash2, Edit2 } from 'lucide-react';
+import { Monitor, Smartphone, Star, Trash2, Edit2, Plus, X } from 'lucide-react';
 import { adminFetch } from '../lib/api';
 import { ImageUploader } from '../components/ImageUploader';
 
@@ -32,16 +32,72 @@ const emptyBanner = {
   isActive: true,
 };
 
+interface CustomRailItem {
+  id: string;
+  name: string;
+  imageUrl: string;
+  backImageUrl?: string;
+  priceText?: string;
+  link?: string;
+  categoryName?: string;
+}
+
+interface HeroRailConfig {
+  enabled: boolean;
+  eyebrow: string;
+  heading: string;
+  subheading: string;
+  ctaText: string;
+  ctaLink: string;
+  autoplay: boolean;
+  hangerStyle: 'wood' | 'matte';
+  railItems: CustomRailItem[];
+}
+
+interface SimpleProduct {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  isFeatured: boolean;
+  images: Array<{ url: string }>;
+}
+
+const defaultHeroRail: HeroRailConfig = {
+  enabled: true,
+  eyebrow: 'MATINA CLOTHING · FEATURED RAIL',
+  heading: 'CULTURE ON WEAR',
+  subheading: "Contemporary streetwear inspired by Nepal's living heritage.",
+  ctaText: 'SHOP COLLECTION',
+  ctaLink: '/shop',
+  autoplay: true,
+  hangerStyle: 'wood',
+  railItems: [],
+};
+
 export function BannersPage() {
   const [banners, setBanners] = useState<BannerRow[]>([]);
+  const [products, setProducts] = useState<SimpleProduct[]>([]);
+  const [heroRail, setHeroRail] = useState<HeroRailConfig>(defaultHeroRail);
+  const [savingRail, setSavingRail] = useState(false);
+  const [railSaved, setRailSaved] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyBanner);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
 
   const load = useCallback(async () => {
-    const data = await adminFetch<BannerRow[]>('/admin/banners');
+    const [data, settingsData, prodData] = await Promise.all([
+      adminFetch<BannerRow[]>('/admin/banners'),
+      adminFetch<Array<{ key: string; valueJson: any }>>('/admin/settings').catch(() => []),
+      adminFetch<SimpleProduct[]>('/admin/products').catch(() => []),
+    ]);
     setBanners(data);
+    setProducts(prodData.filter((p) => p.status === 'published'));
+    const railSetting = settingsData.find((s) => s.key === 'hero_rail')?.valueJson;
+    if (railSetting) {
+      setHeroRail({ ...defaultHeroRail, ...railSetting, railItems: railSetting.railItems || [] });
+    }
   }, []);
 
   useEffect(() => {
@@ -116,6 +172,48 @@ export function BannersPage() {
     load();
   };
 
+  const saveHeroRail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRail(true);
+    setRailSaved(false);
+    try {
+      await adminFetch('/admin/settings/hero_rail', {
+        method: 'PUT',
+        body: JSON.stringify({ valueJson: heroRail }),
+      });
+      setRailSaved(true);
+      setTimeout(() => setRailSaved(false), 3000);
+    } finally {
+      setSavingRail(false);
+    }
+  };
+
+  const toggleProductFeatured = async (p: SimpleProduct) => {
+    await adminFetch(`/admin/products/${p.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isFeatured: !p.isFeatured }),
+    });
+    load();
+  };
+
+  const addCustomRailItem = () => {
+    setHeroRail((prev) => ({
+      ...prev,
+      railItems: [
+        ...prev.railItems,
+        {
+          id: `custom-${Date.now()}`,
+          name: '',
+          imageUrl: '',
+          backImageUrl: '',
+          priceText: '',
+          link: '/shop',
+          categoryName: 'Featured',
+        },
+      ],
+    }));
+  };
+
   const previewImg =
     previewMode === 'mobile' && form.mobileImageUrl
       ? form.mobileImageUrl
@@ -138,6 +236,254 @@ export function BannersPage() {
           + New Banner / Slide
         </button>
       </div>
+
+      {/* Dynamic Interactive Hero Rail Configuration */}
+      <form onSubmit={saveHeroRail} className="space-y-5 border bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3">
+          <div>
+            <h2 className="text-base font-semibold text-charcoal">
+              Interactive Hero Rail (Image on Rail)
+            </h2>
+            <p className="text-xs text-gray-500">
+              Configure the interactive hanger rail hero banner, featured products, and custom rail images.
+            </p>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 border px-3 py-1.5 text-xs font-semibold">
+            <input
+              type="checkbox"
+              checked={heroRail.enabled}
+              onChange={(e) => setHeroRail({ ...heroRail, enabled: e.target.checked })}
+              className="accent-terracotta"
+            />
+            {heroRail.enabled ? 'Hero Rail Enabled' : 'Hero Rail Disabled (Uses Hero Slider)'}
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label className="block text-xs font-semibold uppercase text-gray-600">Eyebrow</label>
+            <input
+              value={heroRail.eyebrow}
+              onChange={(e) => setHeroRail({ ...heroRail, eyebrow: e.target.value })}
+              className="mt-1 w-full border px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-gray-600">Hero Heading</label>
+            <input
+              value={heroRail.heading}
+              onChange={(e) => setHeroRail({ ...heroRail, heading: e.target.value })}
+              className="mt-1 w-full border px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-gray-600">Hanger Style</label>
+            <select
+              value={heroRail.hangerStyle}
+              onChange={(e) =>
+                setHeroRail({ ...heroRail, hangerStyle: e.target.value as 'wood' | 'matte' })
+              }
+              className="mt-1 w-full border px-3 py-2 text-sm"
+            >
+              <option value="wood">Wooden Hanger</option>
+              <option value="matte">Matte Black Hanger</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold uppercase text-gray-600">Subheading</label>
+            <input
+              value={heroRail.subheading}
+              onChange={(e) => setHeroRail({ ...heroRail, subheading: e.target.value })}
+              className="mt-1 w-full border px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-600">CTA Text</label>
+              <input
+                value={heroRail.ctaText}
+                onChange={(e) => setHeroRail({ ...heroRail, ctaText: e.target.value })}
+                className="mt-1 w-full border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-600">CTA Link</label>
+              <input
+                value={heroRail.ctaLink}
+                onChange={(e) => setHeroRail({ ...heroRail, ctaLink: e.target.value })}
+                className="mt-1 w-full border px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Featured Products Selector for the Rail */}
+        <div className="space-y-2 border-t pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase text-charcoal">
+                Featured Products on Rail ({products.filter((p) => p.isFeatured).length} selected)
+              </p>
+              <p className="text-[11px] text-gray-500">
+                Click any product below to toggle it as Featured on the Hero Rail &amp; Featured section.
+              </p>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={heroRail.autoplay}
+                onChange={(e) => setHeroRail({ ...heroRail, autoplay: e.target.checked })}
+                className="accent-terracotta"
+              />
+              Autoplay rail turn
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {products.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => toggleProductFeatured(p)}
+                className={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs transition ${
+                  p.isFeatured
+                    ? 'border-amber-400 bg-amber-50 font-semibold text-charcoal'
+                    : 'border-gray-200 bg-white text-gray-600 hover:border-gray-400'
+                }`}
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${
+                    p.isFeatured ? 'fill-amber-500 text-amber-600' : 'text-gray-400'
+                  }`}
+                />
+                {p.images[0]?.url && (
+                  <img src={p.images[0].url} alt="" className="h-5 w-4 object-cover" />
+                )}
+                <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Custom Image on Rail Items */}
+        <div className="space-y-3 border-t pt-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase text-charcoal">
+                Custom Images on Rail (Optional)
+              </p>
+              <p className="text-[11px] text-gray-500">
+                Add standalone transparent PNG images to hang on the rail alongside featured products.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={addCustomRailItem}
+              className="inline-flex items-center gap-1 border border-charcoal px-3 py-1 text-xs font-semibold hover:bg-stone"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Rail Image
+            </button>
+          </div>
+
+          {heroRail.railItems.length > 0 && (
+            <div className="grid gap-4 md:grid-cols-2">
+              {heroRail.railItems.map((item, idx) => (
+                <div key={item.id} className="relative space-y-3 border border-stone p-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHeroRail((prev) => ({
+                        ...prev,
+                        railItems: prev.railItems.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="absolute right-2 top-2 p-1 text-red-600 hover:text-red-800"
+                    title="Remove rail item"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                  <div className="grid grid-cols-2 gap-2 pr-6">
+                    <input
+                      value={item.name}
+                      onChange={(e) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], name: e.target.value };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                      placeholder="Piece title"
+                      className="border px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={item.priceText || ''}
+                      onChange={(e) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], priceText: e.target.value };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                      placeholder="Tag (e.g. Rs. 2,999)"
+                      className="border px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={item.categoryName || ''}
+                      onChange={(e) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], categoryName: e.target.value };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                      placeholder="Subtitle (e.g. Hoodies)"
+                      className="border px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={item.link || ''}
+                      onChange={(e) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], link: e.target.value };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                      placeholder="Link (e.g. /shop)"
+                      className="border px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <ImageUploader
+                      label="Front Image (PNG)"
+                      value={item.imageUrl}
+                      onChange={(url) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], imageUrl: url };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                    />
+                    <ImageUploader
+                      label="Back Image (Optional)"
+                      value={item.backImageUrl || ''}
+                      onChange={(url) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], backImageUrl: url };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-4">
+          <button
+            type="submit"
+            disabled={savingRail}
+            className="bg-charcoal px-5 py-2 text-xs font-semibold uppercase tracking-wider text-ivory hover:bg-terracotta disabled:opacity-50"
+          >
+            {savingRail ? 'Saving...' : 'Save Hero Rail Settings'}
+          </button>
+          {railSaved && (
+            <span className="text-xs font-medium text-emerald-700">
+              Hero Rail settings saved!
+            </span>
+          )}
+        </div>
+      </form>
 
       <div className="grid gap-4 md:grid-cols-2">
         {banners.map((b) => (
