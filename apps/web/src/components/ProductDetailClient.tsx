@@ -119,22 +119,22 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-6 text-xs uppercase tracking-wider text-charcoal/60">
+    <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mb-4 flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-wider text-charcoal/60 sm:mb-6 sm:text-xs">
         <Link href="/shop" className="hover:text-terracotta">Shop</Link>
-        {' / '}
+        <span>/</span>
         <Link href={`/category/${product.category.slug}`} className="hover:text-terracotta">
           {product.category.name}
         </Link>
-        {' / '}
+        <span>/</span>
         <span className="text-charcoal">{product.name}</span>
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         {/* Image Gallery */}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
+        <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col-reverse gap-3 sm:flex-row sm:gap-4 lg:sticky lg:top-24 lg:max-w-none lg:self-start">
           {product.images.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto pb-1 sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:pb-0">
+            <div className="flex w-full gap-2.5 overflow-x-auto pb-1 sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:pb-0">
               {product.images.map((img, idx) => {
                 const isActive = idx === activeIndex;
                 return (
@@ -161,7 +161,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
           )}
 
           <div
-            className={`group relative flex-1 aspect-[3/4] overflow-hidden ${
+            className={`group relative w-full aspect-[3/4] max-h-[70vh] overflow-hidden sm:flex-1 sm:min-w-0 lg:max-h-none ${
               activeImg ? '' : 'bg-stone'
             }`}
           >
@@ -290,7 +290,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
         )}
 
         {/* Product Info & Variant Matrix */}
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap gap-2">
             {product.collections.map((c) => (
               <Link
@@ -303,14 +303,14 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
             ))}
           </div>
 
-          <h1 className="mt-2 font-serif text-3xl font-medium text-charcoal sm:text-4xl">
+          <h1 className="mt-2 font-serif text-2xl font-medium text-charcoal sm:text-3xl lg:text-4xl">
             {product.name}
           </h1>
           <p className="mt-1 text-xs text-charcoal/55">
             SKU: {selectedVariant?.sku || product.skuPrefix}
           </p>
 
-          <div className="mt-5 flex items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 sm:mt-5 sm:gap-3">
             <span className="text-2xl font-semibold text-charcoal">
               {formatNPR(displayEffective)}
             </span>
@@ -417,7 +417,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
           )}
 
           {/* Quantity & Add to Cart */}
-          <div className="mt-6 flex items-center gap-4">
+          <div className="mt-6 flex items-stretch gap-3 sm:gap-4">
             <div className="flex items-center border border-cream bg-ivory">
               <button
                 type="button"
@@ -505,11 +505,11 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
 
       {/* Related Products */}
       {product.relatedProducts.length > 0 && (
-        <section className="mt-20 border-t border-cream pt-12">
-          <h2 className="mb-8 font-serif text-3xl font-medium text-charcoal">
+        <section className="mt-14 border-t border-cream pt-10 sm:mt-20 sm:pt-12">
+          <h2 className="mb-6 font-serif text-2xl font-medium text-charcoal sm:mb-8 sm:text-3xl">
             You May Also Like
           </h2>
-          <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
             {product.relatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
