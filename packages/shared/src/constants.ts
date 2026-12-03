@@ -58,6 +58,13 @@ export const NEPAL_DISTRICTS_BY_PROVINCE: Record<string, string[]> = {
   Sudurpashchim: ['Achham', 'Baitadi', 'Bajhang', 'Bajura', 'Dadeldhura', 'Darchula', 'Doti', 'Kailali', 'Kanchanpur'],
 };
 
+export const COD_ELIGIBLE_DISTRICTS = ['Kathmandu', 'Bhaktapur', 'Lalitpur'] as const;
+
+export function isCodEligibleDistrict(district: string): boolean {
+  const normalized = district.trim().toLowerCase();
+  return COD_ELIGIBLE_DISTRICTS.some((d) => d.toLowerCase() === normalized);
+}
+
 export function formatNPR(amount: number): string {
   return `Rs. ${Math.round(amount).toLocaleString('en-IN')}`;
 }

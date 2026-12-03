@@ -7,6 +7,7 @@ import {
   NEPAL_DISTRICTS_BY_PROVINCE,
   NEPAL_PROVINCES,
   formatNPR,
+  isCodEligibleDistrict,
 } from '@matina/shared';
 import { apiFetch } from '@/lib/api';
 import { useCart } from '@/components/CartContext';
@@ -61,6 +62,14 @@ export default function CheckoutPage() {
       .then((res) => setDeliveryFeeNpr(res.deliveryFeeNpr))
       .catch(() => {});
   }, [province, district, cart.subtotalNpr]);
+
+  const codAllowed = isCodEligibleDistrict(district);
+
+  useEffect(() => {
+    if (!codAllowed && paymentMethod === 'COD') {
+      setPaymentMethod('FONEPAY');
+    }
+  }, [codAllowed, paymentMethod]);
 
   const handleProvinceChange = (nextProvince: string) => {
     setProvince(nextProvince);
@@ -283,6 +292,17 @@ export default function CheckoutPage() {
           <div className="border border-cream bg-ivory p-6 space-y-4">
             <h2 className="font-serif text-2xl">Select Payment Method</h2>
 
+            {!codAllowed && (
+              <div
+                role="alert"
+                className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+              >
+                <span className="font-semibold">Cash on Delivery unavailable:</span> COD is only
+                available for deliveries within <span className="font-semibold">Kathmandu, Bhaktapur, and Lalitpur</span>.
+                Please complete your order using Fonepay for <span className="font-semibold">{district || 'this district'}</span>.
+              </div>
+            )}
+
             <label
               className={`flex cursor-pointer items-center justify-between border p-4 transition-colors ${
                 paymentMethod === 'FONEPAY'
@@ -307,25 +327,39 @@ export default function CheckoutPage() {
             </label>
 
             <label
-              className={`flex cursor-pointer items-center justify-between border p-4 transition-colors ${
-                paymentMethod === 'COD'
-                  ? 'border-terracotta bg-stone/50'
-                  : 'border-cream bg-white'
+              className={`flex items-center justify-between border p-4 transition-colors ${
+                !codAllowed
+                  ? 'cursor-not-allowed border-cream bg-stone/30 opacity-55'
+                  : paymentMethod === 'COD'
+                  ? 'cursor-pointer border-terracotta bg-stone/50'
+                  : 'cursor-pointer border-cream bg-white'
               }`}
             >
               <div className="flex items-center gap-4">
                 <input
                   type="radio"
                   name="paymentMethod"
-                  checked={paymentMethod === 'COD'}
-                  onChange={() => setPaymentMethod('COD')}
+                  disabled={!codAllowed}
+                  checked={codAllowed && paymentMethod === 'COD'}
+                  onChange={() => {
+                    if (codAllowed) setPaymentMethod('COD');
+                  }}
                   className="accent-terracotta"
                 />
                 <div>
                   <p className="text-sm font-semibold text-charcoal">Cash on Delivery (COD)</p>
-                  <p className="text-xs text-charcoal/65">Pay in cash when your order arrives</p>
+                  <p className="text-xs text-charcoal/65">
+                    {codAllowed
+                      ? 'Pay in cash when your order arrives'
+                      : 'Available only in Kathmandu, Bhaktapur & Lalitpur'}
+                  </p>
                 </div>
               </div>
+              {!codAllowed && (
+                <span className="hidden text-[11px] font-medium uppercase tracking-wider text-amber-800 sm:inline">
+                  Valley Only
+                </span>
+              )}
             </label>
           </div>
         </div>

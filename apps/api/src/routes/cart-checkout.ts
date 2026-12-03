@@ -6,6 +6,7 @@ import {
   trackOrderSchema,
   ORDER_STATUS_LABELS,
   OrderStatus,
+  isCodEligibleDistrict,
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { requireCustomerAuth } from '../middleware/customerAuth';
@@ -280,6 +281,12 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
     });
     if (existingOrder) {
       return res.status(200).json(existingOrder);
+    }
+
+    if (input.paymentMethod === 'COD' && !isCodEligibleDistrict(input.district)) {
+      return res.status(400).json({
+        error: 'Cash on Delivery (COD) is only available within Kathmandu, Bhaktapur, and Lalitpur.',
+      });
     }
 
     const cart = await prisma.cart.findUnique({
