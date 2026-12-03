@@ -664,13 +664,17 @@ export function ClothingRailHero({
     const e = clamp(1 - angle / REST, 0, 1);
     const tu = turns.current[i];
     const sd = sides.current[i];
+    const fadeIn = clamp((e - 0.25) / 0.5, 0, 1);
+    const smoothIn = fadeIn * fadeIn * (3 - 2 * fadeIn);
+    const fadeOut = clamp((0.75 - e) / 0.5, 0, 1);
+    const smoothOut = fadeOut * fadeOut * (3 - 2 * fadeOut);
     if (tu) {
       tu.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${angle.toFixed(2)}deg)`;
-      tu.style.opacity = sd ? clamp((e - 0.44) / 0.12, 0, 1).toFixed(3) : "1";
+      tu.style.opacity = sd ? smoothIn.toFixed(3) : "1";
     }
     if (sd) {
-      sd.style.opacity = clamp((0.56 - e) / 0.12, 0, 1).toFixed(3);
-      sd.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${(Math.min(1, e * 2) * -84).toFixed(2)}deg)`;
+      sd.style.opacity = smoothOut.toFixed(3);
+      sd.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${(Math.min(1, e * 1.6) * -78).toFixed(2)}deg)`;
     }
     const lag = clamp(-(s.vswing[i] ?? 0) * 0.018, -5, 5);
     const dr = drapes.current[i];
@@ -697,20 +701,20 @@ export function ClothingRailHero({
         const before = s.vx[i] ?? 0;
         if (i !== s.drag) {
           const restoring = now > s.free;
-          const stiff = restoring ? 130 : 0;
-          const damp = restoring ? 2 * Math.sqrt(130) * 0.86 : 3.2;
+          const stiff = restoring ? 85 : 0;
+          const damp = restoring ? 2 * Math.sqrt(85) * 0.94 : 3.6;
           const ax = -stiff * ((s.x[i] ?? 0) - (s.tx[i] ?? 0)) - damp * before;
           s.vx[i] = before + ax * sdt;
           s.x[i] = (s.x[i] ?? 0) + (s.vx[i] ?? 0) * sdt;
         }
         const accel = ((s.vx[i] ?? 0) - before) / sdt;
-        const ta = -150 * ((s.turn[i] ?? 0) - (s.tturn[i] ?? 0)) - 2 * Math.sqrt(150) * 0.78 * (s.vturn[i] ?? 0);
+        const ta = -90 * ((s.turn[i] ?? 0) - (s.tturn[i] ?? 0)) - 2 * Math.sqrt(90) * 0.92 * (s.vturn[i] ?? 0);
         s.vturn[i] = (s.vturn[i] ?? 0) + ta * sdt;
         s.turn[i] = (s.turn[i] ?? 0) + (s.vturn[i] ?? 0) * sdt;
-        const sa = -24 * (s.swing[i] ?? 0) - 2.1 * (s.vswing[i] ?? 0) - clamp(accel, -6000, 6000) * 0.0045;
+        const sa = -22 * (s.swing[i] ?? 0) - 4.2 * (s.vswing[i] ?? 0) - clamp(accel, -5000, 5000) * 0.0032;
         s.vswing[i] = (s.vswing[i] ?? 0) + sa * sdt;
-        s.swing[i] = clamp((s.swing[i] ?? 0) + (s.vswing[i] ?? 0) * sdt, -12, 12);
-        const tagA = -46 * ((s.tag[i] ?? 0) - (s.swing[i] ?? 0) * 0.6) - 3.4 * (s.vtag[i] ?? 0) - (s.vswing[i] ?? 0) * 0.9;
+        s.swing[i] = clamp((s.swing[i] ?? 0) + (s.vswing[i] ?? 0) * sdt, -9, 9);
+        const tagA = -42 * ((s.tag[i] ?? 0) - (s.swing[i] ?? 0) * 0.55) - 4.8 * (s.vtag[i] ?? 0) - (s.vswing[i] ?? 0) * 0.7;
         s.vtag[i] = (s.vtag[i] ?? 0) + tagA * sdt;
         s.tag[i] = clamp((s.tag[i] ?? 0) + (s.vtag[i] ?? 0) * sdt, -30, 30);
       }
