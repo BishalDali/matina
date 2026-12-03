@@ -916,8 +916,18 @@ export function ClothingRailHero({
     const current = live.current.active;
     if (current !== null && hit !== current) {
       const box = stage?.getBoundingClientRect();
-      const keep = box ? Math.abs(event.clientX - box.left - (s.x[current] ?? 0)) < footprint(live.current.size.h, 0) / 2 + 14 : false;
-      if (keep && (hit === null || Math.abs(event.clientY - (box?.top ?? 0)) < live.current.size.h + 40)) return;
+      const y = box ? event.clientY - box.top : -1;
+      const keep = box
+        ? y >= 0 &&
+          y <= live.current.size.h + 24 &&
+          Math.abs(event.clientX - box.left - (s.x[current] ?? 0)) <
+            footprint(live.current.size.h, 0) / 2 + 8
+        : false;
+      if (keep) return;
+      if (hit === null) {
+        choose(null);
+        return;
+      }
     }
     if (hit !== null) { stop(); choose(hit); }
   };
