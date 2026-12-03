@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { ProductCard, ProductCardProps } from '@/components/ProductCard';
+import { MatinaRailHero } from '@/components/MatinaRailHero';
 
 interface HomeResponse {
   sections: Array<{
@@ -83,6 +84,18 @@ export default async function HomePage() {
       {data.sections.map((section) => {
         switch (section.sectionType) {
           case 'hero':
+            if (data!.featuredProducts.length > 0) {
+              return (
+                <MatinaRailHero
+                  key={section.id}
+                  products={data!.featuredProducts}
+                  heading={hero?.heading}
+                  subheading={hero?.subheading}
+                  ctaText={hero?.ctaText}
+                  ctaLink={hero?.ctaLink}
+                />
+              );
+            }
             if (!hero) return null;
             return (
               <section key={section.id} className="relative min-h-[72vh] w-full overflow-hidden bg-charcoal">
