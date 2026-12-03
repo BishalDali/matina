@@ -271,6 +271,18 @@ adminOperationsRouter.post('/offers', requirePermission('offers:write'), async (
   }
 });
 
+adminOperationsRouter.patch('/offers/:id', requirePermission('offers:write'), async (req, res, next) => {
+  try {
+    const offer = await prisma.productOffer.update({
+      where: { id: req.params.id },
+      data: req.body,
+    });
+    res.json(offer);
+  } catch (err) {
+    next(err);
+  }
+});
+
 adminOperationsRouter.delete('/offers/:id', requirePermission('offers:write'), async (req, res, next) => {
   try {
     await prisma.productOffer.delete({ where: { id: req.params.id } });

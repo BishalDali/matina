@@ -7,6 +7,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { BannersPage } from './pages/BannersPage';
+import { OffersPage } from './pages/OffersPage';
 import { SectionsPage } from './pages/SectionsPage';
 import { CustomOrdersPage } from './pages/CustomOrdersPage';
 import { CustomTemplatesPage } from './pages/CustomTemplatesPage';
@@ -85,26 +86,7 @@ function ProtectedRoutes() {
             />
           }
         />
-        <Route
-          path="/offers"
-          element={
-            <CrudResourcePage
-              title="Prices & Offers"
-              endpoint="/admin/offers"
-              columns={[
-                { key: 'productId', label: 'Product ID' },
-                { key: 'offerPriceNpr', label: 'Offer Price (NPR)' },
-                { key: 'startsAt', label: 'Starts' },
-                { key: 'endsAt', label: 'Ends' },
-                { key: 'isActive', label: 'Active' },
-              ]}
-              createFields={[
-                { key: 'productId', label: 'Product ID', required: true },
-                { key: 'offerPriceNpr', label: 'Offer Price (NPR)', type: 'number', required: true },
-              ]}
-            />
-          }
-        />
+        <Route path="/offers" element={<OffersPage />} />
         <Route
           path="/coupons"
           element={
