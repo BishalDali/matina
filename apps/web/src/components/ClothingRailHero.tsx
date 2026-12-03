@@ -535,8 +535,120 @@ function SideArt({ uid, kind, color, trim }: { uid: string; kind: GarmentKind; c
   );
 }
 
+const photoAlignCache = new Map<string, string>();
+
+function computePhotoAlignment(
+  img: HTMLImageElement,
+  boxAspect: number
+): string | null {
+  try {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh) return null;
+
+    const maxDim = 160;
+    const scaleDown = Math.min(1, maxDim / Math.max(nw, nh));
+    const cw = Math.max(1, Math.round(nw * scaleDown));
+    const ch = Math.max(1, Math.round(nh * scaleDown));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const { data } = ctx.getImageData(0, 0, cw, ch);
+
+    let minX = cw;
+    let maxX = -1;
+    let minY = ch;
+    let maxY = -1;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        if ((data[(y * cw + x) * 4 + 3] ?? 0) > 20) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+
+    const nMinX = minX / cw;
+    const nMaxX = (maxX + 1) / cw;
+    const nMinY = minY / ch;
+    const nMaxY = (maxY + 1) / ch;
+
+    const imgAspect = nw / nh;
+    const rw = imgAspect >= boxAspect ? 1 : imgAspect / boxAspect;
+    const rh = imgAspect >= boxAspect ? boxAspect / imgAspect : 1;
+    const rx = (1 - rw) / 2;
+    const ry = (1 - rh) / 2;
+
+    const gTop = ry + nMinY * rh;
+    const gHeight = (nMaxY - nMinY) * rh;
+    const gWidth = (nMaxX - nMinX) * rw;
+    const gCenterX = rx + ((nMinX + nMaxX) / 2) * rw;
+    if (gHeight <= 0.01 || gWidth <= 0.01) return null;
+
+    const TARGET_TOP = 0.02;
+    const TARGET_H = 0.86;
+    const scale = clamp(
+      Math.min(TARGET_H / gHeight, 1.45 / gWidth),
+      0.75,
+      1.85
+    );
+    const tx = (0.5 - gCenterX * scale) * 100;
+    const ty = (TARGET_TOP - gTop * scale) * 100;
+    return `translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) scale(${scale.toFixed(4)})`;
+  } catch {
+    return null;
+  }
+}
+
 function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
-  return <img src={src} alt={alt} draggable={false} decoding="async" className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain object-top ${full ? "top-0 h-full" : "top-[8%] h-[92%]"}`} />;
+  const boxAspect = full ? ASPECT : ASPECT / 0.92;
+  const cacheKey = `${src}::${full ? "1" : "0"}`;
+  const [transform, setTransform] = React.useState<string | null>(
+    () => photoAlignCache.get(cacheKey) ?? null
+  );
+
+  React.useEffect(() => {
+    const cached = photoAlignCache.get(cacheKey);
+    if (cached) {
+      setTransform(cached);
+      return;
+    }
+    let cancelled = false;
+    const probe = new Image();
+    probe.crossOrigin = "anonymous";
+    probe.onload = () => {
+      if (cancelled) return;
+      const t = computePhotoAlignment(probe, boxAspect);
+      if (t) {
+        photoAlignCache.set(cacheKey, t);
+        setTransform(t);
+      }
+    };
+    probe.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [src, boxAspect, cacheKey]);
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      draggable={false}
+      decoding="async"
+      style={transform ? { transform, transformOrigin: "0 0" } : undefined}
+      className={`pointer-events-none absolute inset-x-0 bottom-0 size-auto w-full select-none object-contain ${
+        full ? "top-0 h-full" : "top-[8%] h-[92%]"
+      }`}
+    />
+  );
 }
 
 type Sim = {
