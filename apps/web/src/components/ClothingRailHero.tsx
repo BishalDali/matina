@@ -669,7 +669,7 @@ export function ClothingRailHero({
     const fadeOut = clamp((0.75 - e) / 0.5, 0, 1);
     const smoothOut = fadeOut * fadeOut * (3 - 2 * fadeOut);
     if (tu) {
-      tu.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${angle.toFixed(2)}deg)`;
+      tu.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${(sd ? -angle : angle).toFixed(2)}deg)`;
       tu.style.opacity = sd ? smoothIn.toFixed(3) : "1";
     }
     if (sd) {
