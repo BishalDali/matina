@@ -12,7 +12,7 @@ function formatProductCard(product: {
   badges: string[];
   isFeatured: boolean;
   category: { id: string; name: string; slug: string };
-  images: Array<{ url: string; altText: string | null }>;
+  images: Array<{ url: string; altText: string | null; imageType?: string }>;
   offers: Array<{
     variantId: string | null;
     offerPriceNpr: number;
@@ -41,13 +41,22 @@ function formatProductCard(product: {
     coloursMap.set(v.colourName, v.colourHex);
   }
 
+  const displayImg =
+    product.images.find((i) => i.imageType === 'front') ?? product.images[0] ?? null;
+  const hoverImg =
+    product.images.find((i) => i.imageType === 'back' && i.url !== displayImg?.url) ??
+    product.images.find((i) => i.url !== displayImg?.url) ??
+    null;
+
   return {
     id: product.id,
     name: product.name,
     slug: product.slug,
     category: product.category,
-    imageUrl: product.images[0]?.url ?? null,
-    imageAlt: product.images[0]?.altText ?? product.name,
+    imageUrl: displayImg?.url ?? null,
+    imageAlt: displayImg?.altText ?? product.name,
+    hoverImageUrl: hoverImg?.url ?? null,
+    hoverImageAlt: hoverImg?.altText ?? product.name,
     badges: product.badges,
     isFeatured: product.isFeatured,
     inStock: totalStock > 0,
@@ -137,7 +146,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
         take: 8,
         include: {
           category: { select: { id: true, name: true, slug: true } },
-          images: { orderBy: { displayOrder: 'asc' }, take: 1 },
+          images: { orderBy: { displayOrder: 'asc' }, take: 4 },
           offers: true,
           variants: { include: { inventory: true } },
         },
@@ -222,7 +231,7 @@ storefrontRouter.get('/products', async (req, res, next) => {
       orderBy,
       include: {
         category: { select: { id: true, name: true, slug: true } },
-        images: { orderBy: { displayOrder: 'asc' }, take: 1 },
+        images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
         variants: { include: { inventory: true } },
       },
@@ -349,7 +358,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
       take: 4,
       include: {
         category: { select: { id: true, name: true, slug: true } },
-        images: { orderBy: { displayOrder: 'asc' }, take: 1 },
+        images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
         variants: { include: { inventory: true } },
       },

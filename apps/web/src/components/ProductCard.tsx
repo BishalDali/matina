@@ -7,6 +7,8 @@ export interface ProductCardProps {
   slug: string;
   imageUrl: string | null;
   imageAlt: string;
+  hoverImageUrl?: string | null;
+  hoverImageAlt?: string | null;
   category: { name: string; slug: string };
   badges: string[];
   inStock: boolean;
@@ -22,12 +24,26 @@ export function ProductCard({ product }: { product: ProductCardProps }) {
     <Link href={`/product/${product.slug}`} className="group block">
       <div className="relative aspect-[3/4] w-full overflow-hidden">
         {product.imageUrl ? (
-          <img
-            src={product.imageUrl}
-            alt={product.imageAlt}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
+          <>
+            <img
+              src={product.imageUrl}
+              alt={product.imageAlt}
+              loading="lazy"
+              className={`h-full w-full object-cover transition-all duration-700 ease-out ${
+                product.hoverImageUrl
+                  ? 'group-hover:scale-105 group-hover:opacity-0'
+                  : 'group-hover:scale-105'
+              }`}
+            />
+            {product.hoverImageUrl && (
+              <img
+                src={product.hoverImageUrl}
+                alt={product.hoverImageAlt || product.name}
+                loading="lazy"
+                className="absolute inset-0 h-full w-full scale-105 object-cover opacity-0 transition-all duration-700 ease-out group-hover:scale-100 group-hover:opacity-100"
+              />
+            )}
+          </>
         ) : (
           <div className="flex h-full items-center justify-center bg-stone text-xs text-charcoal/40">
             No image

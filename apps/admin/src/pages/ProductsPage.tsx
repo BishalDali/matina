@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Edit2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Edit2, Trash2, Upload, X } from 'lucide-react';
 import { formatNPR, calculateDiscountPercent } from '@matina/shared';
 import { adminFetch } from '../lib/api';
 import { ImageUploader } from '../components/ImageUploader';
@@ -39,7 +39,10 @@ export function ProductsPage() {
   const [shortDescription, setShortDescription] = useState('');
   const [fullDescription, setFullDescription] = useState('');
   const [fabricCare, setFabricCare] = useState('');
-  const [images, setImages] = useState<string[]>(['']);
+  const [displayImage, setDisplayImage] = useState('');
+  const [hoverImage, setHoverImage] = useState('');
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
 
   // New variant fields (for initial create or adding variant while editing)
   const [variantColour, setVariantColour] = useState('Charcoal Black');
@@ -75,7 +78,9 @@ export function ProductsPage() {
     setShortDescription('');
     setFullDescription('');
     setFabricCare('');
-    setImages(['']);
+    setDisplayImage('');
+    setHoverImage('');
+    setGalleryImages([]);
     setShowModal(true);
   };
 
@@ -92,18 +97,74 @@ export function ProductsPage() {
     setShortDescription(p.shortDescription || '');
     setFullDescription(p.fullDescription || '');
     setFabricCare(p.fabricCare || '');
-    setImages(p.images.length > 0 ? p.images.map((i) => i.url) : ['']);
+    const frontImg = p.images.find((i) => i.imageType === 'front') ?? p.images[0];
+    const backImg =
+      p.images.find((i) => i.imageType === 'back' && i.id !== frontImg?.id) ??
+      (p.images.length > 1 ? p.images[1] : undefined);
+    const restImgs = p.images
+      .filter((i) => i.id !== frontImg?.id && i.id !== backImg?.id)
+      .map((i) => i.url);
+    setDisplayImage(frontImg?.url || '');
+    setHoverImage(backImg?.url || '');
+    setGalleryImages(restImgs);
     setShowModal(true);
+  };
+
+  const handleMultiGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingGallery(true);
+    try {
+      const uploadedUrls = await Promise.all(
+        files.map(async (file) => {
+          const fd = new FormData();
+          fd.append('file', file);
+          const res = await adminFetch<{ url: string }>('/admin/uploads', {
+            method: 'POST',
+            body: fd,
+          });
+          return res.url;
+        })
+      );
+      setGalleryImages((prev) => [...prev.filter(Boolean), ...uploadedUrls]);
+    } finally {
+      setUploadingGallery(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validImages = images.filter(Boolean).map((url, idx) => ({
-      url,
-      altText: name,
-      imageType: idx === 0 ? 'front' : 'lifestyle',
-      displayOrder: idx,
-    }));
+    const validImages: Array<{
+      url: string;
+      altText: string;
+      imageType: 'front' | 'back' | 'lifestyle';
+      displayOrder: number;
+    }> = [];
+    if (displayImage) {
+      validImages.push({
+        url: displayImage,
+        altText: name,
+        imageType: 'front',
+        displayOrder: validImages.length,
+      });
+    }
+    if (hoverImage) {
+      validImages.push({
+        url: hoverImage,
+        altText: name,
+        imageType: 'back',
+        displayOrder: validImages.length,
+      });
+    }
+    for (const url of galleryImages.filter(Boolean)) {
+      validImages.push({
+        url,
+        altText: name,
+        imageType: 'lifestyle',
+        displayOrder: validImages.length,
+      });
+    }
 
     if (editingProduct) {
       await adminFetch(`/admin/products/${editingProduct.id}`, {
@@ -202,7 +263,7 @@ export function ProductsPage() {
     );
   };
 
-  const primaryImage = images.find(Boolean) || '';
+  const primaryImage = displayImage || hoverImage || galleryImages.find(Boolean) || '';
   const hasOffer = Boolean(offerPriceNpr && Number(offerPriceNpr) < Number(basePriceNpr));
   const discountPct = hasOffer
     ? calculateDiscountPercent(Number(basePriceNpr), Number(offerPriceNpr))
@@ -334,30 +395,120 @@ export function ProductsPage() {
                 <textarea rows={2} value={fullDescription} onChange={(e) => setFullDescription(e.target.value)} placeholder="Full description..." className="w-full border px-3 py-2 text-sm" />
                 <input value={fabricCare} onChange={(e) => setFabricCare(e.target.value)} placeholder="Fabric & care details..." className="w-full border px-3 py-2 text-sm" />
 
-                <div className="space-y-3 border-t pt-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase">Product Images</span>
-                    <button
-                      type="button"
-                      onClick={() => setImages([...images, ''])}
-                      className="text-xs font-semibold text-terracotta hover:underline"
-                    >
-                      + Add Image Slot
-                    </button>
+                <div className="space-y-4 border-t pt-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase">Cover Images (Card Display & Hover)</p>
+                    <p className="text-[11px] text-gray-500">
+                      Display image shows by default on product cards; Hover image switches smoothly on hover.
+                    </p>
                   </div>
-                  {images.map((imgUrl, idx) => (
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <ImageUploader
-                      key={idx}
-                      label={idx === 0 ? 'Primary Image' : `Gallery Image ${idx + 1}`}
+                      label="Display Cover Image"
                       recommendedSize="900 × 1200 px (3:4)"
-                      value={imgUrl}
-                      onChange={(url) => {
-                        const copy = [...images];
-                        copy[idx] = url;
-                        setImages(copy);
-                      }}
+                      value={displayImage}
+                      onChange={setDisplayImage}
                     />
-                  ))}
+                    <ImageUploader
+                      label="Hover Cover Image"
+                      recommendedSize="900 × 1200 px (3:4)"
+                      value={hoverImage}
+                      onChange={setHoverImage}
+                    />
+                  </div>
+
+                  <div className="space-y-2.5 border-t pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-semibold uppercase">Additional Detail Images</span>
+                        <p className="text-[11px] text-gray-500">
+                          Shown in the product detail page gallery alongside the cover images.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 border border-charcoal px-2.5 py-1 text-xs font-semibold hover:bg-stone">
+                          <Upload className="h-3.5 w-3.5" />
+                          {uploadingGallery ? 'Uploading...' : 'Upload Multiple'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            disabled={uploadingGallery}
+                            onChange={handleMultiGalleryUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setGalleryImages((prev) => [...prev, ''])}
+                          className="text-xs font-semibold text-terracotta hover:underline"
+                        >
+                          + Add Slot
+                        </button>
+                      </div>
+                    </div>
+
+                    {galleryImages.length > 0 && (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {galleryImages.map((imgUrl, idx) => (
+                          <div key={idx} className="relative border border-stone p-2">
+                            <div className="mb-1.5 flex items-center justify-between">
+                              <span className="text-[11px] font-semibold uppercase text-charcoal/70">
+                                Gallery #{idx + 1}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => {
+                                    const copy = [...galleryImages];
+                                    [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                    setGalleryImages(copy);
+                                  }}
+                                  className="p-1 text-charcoal/60 hover:text-charcoal disabled:opacity-30"
+                                  title="Move earlier"
+                                >
+                                  <ArrowLeft className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === galleryImages.length - 1}
+                                  onClick={() => {
+                                    const copy = [...galleryImages];
+                                    [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                                    setGalleryImages(copy);
+                                  }}
+                                  className="p-1 text-charcoal/60 hover:text-charcoal disabled:opacity-30"
+                                  title="Move later"
+                                >
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setGalleryImages((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="p-1 text-red-600 hover:text-red-800"
+                                  title="Remove image"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <ImageUploader
+                              label=""
+                              value={imgUrl}
+                              onChange={(url) => {
+                                const copy = [...galleryImages];
+                                copy[idx] = url;
+                                setGalleryImages(copy);
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {editingProduct ? (
@@ -426,10 +577,27 @@ export function ProductsPage() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                   Live Storefront Card Preview
                 </p>
-                <div className="border bg-ivory p-4">
-                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-stone">
+                <div className="group border bg-ivory p-4">
+                  <div className={`relative aspect-[3/4] w-full overflow-hidden ${primaryImage ? '' : 'bg-stone'}`}>
                     {primaryImage ? (
-                      <img src={primaryImage} alt="Preview" className="h-full w-full object-cover" />
+                      <>
+                        <img
+                          src={primaryImage}
+                          alt="Preview"
+                          className={`h-full w-full object-cover transition-all duration-700 ease-out ${
+                            hoverImage && hoverImage !== primaryImage
+                              ? 'group-hover:scale-105 group-hover:opacity-0'
+                              : 'group-hover:scale-105'
+                          }`}
+                        />
+                        {hoverImage && hoverImage !== primaryImage && (
+                          <img
+                            src={hoverImage}
+                            alt="Hover Preview"
+                            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-0 transition-all duration-700 ease-out group-hover:scale-100 group-hover:opacity-100"
+                          />
+                        )}
+                      </>
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-gray-400">
                         Upload image to preview
@@ -441,6 +609,9 @@ export function ProductsPage() {
                       </span>
                     )}
                   </div>
+                  {hoverImage && hoverImage !== primaryImage && (
+                    <p className="mt-1.5 text-[10px] text-gray-400">Hover card to preview hover image</p>
+                  )}
                   <div className="mt-3 space-y-1">
                     <p className="text-[10px] uppercase tracking-wider text-gray-500">
                       {categories.find((c) => c.id === categoryId)?.name || 'Category'}

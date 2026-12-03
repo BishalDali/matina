@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import { formatNPR } from '@matina/shared';
 import { useCart } from './CartContext';
 import { ProductCard, ProductCardProps } from './ProductCard';
@@ -43,7 +44,25 @@ export interface ProductDetailData {
 
 export function ProductDetailClient({ product }: { product: ProductDetailData }) {
   const { addToCart, loading } = useCart();
-  const [activeImage, setActiveImage] = useState(product.images[0]?.url || '');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const activeImg = product.images[activeIndex] ?? product.images[0] ?? null;
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'ArrowRight' && product.images.length > 1) {
+        setActiveIndex((prev) => (prev + 1) % product.images.length);
+      }
+      if (e.key === 'ArrowLeft' && product.images.length > 1) {
+        setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen, product.images.length]);
 
   const colours = useMemo(() => {
     const map = new Map<string, string>();
@@ -113,33 +132,162 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
 
       <div className="grid gap-10 lg:grid-cols-2">
         {/* Image Gallery */}
-        <div>
-          <div className={`aspect-[3/4] overflow-hidden ${activeImage ? '' : 'bg-stone'}`}>
-            {activeImage && (
-              <img
-                src={activeImage}
-                alt={product.name}
-                className="h-full w-full object-cover"
-              />
-            )}
-          </div>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
           {product.images.length > 1 && (
-            <div className="mt-4 grid grid-cols-4 gap-3">
-              {product.images.map((img) => (
-                <button
-                  key={img.id}
-                  type="button"
-                  onClick={() => setActiveImage(img.url)}
-                  className={`aspect-square overflow-hidden border ${
-                    activeImage === img.url ? 'border-terracotta' : 'border-cream'
-                  }`}
-                >
-                  <img src={img.url} alt={img.altText || product.name} className="h-full w-full object-cover" />
-                </button>
-              ))}
+            <div className="flex gap-2.5 overflow-x-auto pb-1 sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:pb-0">
+              {product.images.map((img, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    aria-label={`View image ${idx + 1}`}
+                    className={`relative aspect-[3/4] w-16 shrink-0 overflow-hidden border transition-all sm:w-full ${
+                      isActive
+                        ? 'border-terracotta ring-1 ring-terracotta opacity-100'
+                        : 'border-cream opacity-65 hover:border-charcoal/40 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={img.url}
+                      alt={img.altText || `${product.name} view ${idx + 1}`}
+                      className="h-full w-full object-contain"
+                    />
+                  </button>
+                );
+              })}
             </div>
           )}
+
+          <div
+            className={`group relative flex-1 aspect-[3/4] overflow-hidden ${
+              activeImg ? '' : 'bg-stone'
+            }`}
+          >
+            {activeImg ? (
+              <img
+                key={activeImg.id || activeImg.url}
+                src={activeImg.url}
+                alt={activeImg.altText || product.name}
+                onClick={() => setLightboxOpen(true)}
+                className="h-full w-full cursor-zoom-in object-contain transition-transform duration-500 group-hover:scale-[1.03]"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-charcoal/40">
+                No image available
+              </div>
+            )}
+
+            {activeImg && (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Zoom image"
+                className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-ivory/85 text-charcoal shadow-sm backdrop-blur-sm transition hover:bg-ivory"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+            )}
+
+            {product.images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length)
+                  }
+                  aria-label="Previous image"
+                  className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/85 text-charcoal shadow-sm backdrop-blur-sm transition hover:bg-ivory sm:opacity-0 sm:group-hover:opacity-100"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveIndex((prev) => (prev + 1) % product.images.length)}
+                  aria-label="Next image"
+                  className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/85 text-charcoal shadow-sm backdrop-blur-sm transition hover:bg-ivory sm:opacity-0 sm:group-hover:opacity-100"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+                <div className="absolute bottom-3 right-3 rounded-full bg-charcoal/75 px-2.5 py-0.5 text-[11px] font-medium tracking-wider text-ivory">
+                  {activeIndex + 1} / {product.images.length}
+                </div>
+              </>
+            )}
+          </div>
         </div>
+
+        {lightboxOpen && activeImg && (
+          <div
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-charcoal/90 p-4 backdrop-blur-sm"
+            onClick={() => setLightboxOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close zoom view"
+              className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-ivory/15 text-ivory transition hover:bg-ivory/25"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div
+              className="relative flex max-h-[82vh] max-w-[90vw] items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img
+                src={activeImg.url}
+                alt={activeImg.altText || product.name}
+                className="max-h-[82vh] max-w-[90vw] object-contain"
+              />
+              {product.images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length)
+                    }
+                    aria-label="Previous image"
+                    className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/20 text-ivory transition hover:bg-ivory/35"
+                  >
+                    <ChevronLeft className="h-6 w-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveIndex((prev) => (prev + 1) % product.images.length)}
+                    aria-label="Next image"
+                    className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/20 text-ivory transition hover:bg-ivory/35"
+                  >
+                    <ChevronRight className="h-6 w-6" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {product.images.length > 1 && (
+              <div
+                className="mt-4 flex max-w-full gap-2 overflow-x-auto py-1"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {product.images.map((img, idx) => (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    className={`h-14 w-12 shrink-0 overflow-hidden border transition ${
+                      idx === activeIndex
+                        ? 'border-terracotta opacity-100'
+                        : 'border-ivory/25 opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={img.url} alt="" className="h-full w-full object-contain" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Product Info & Variant Matrix */}
         <div>
