@@ -16,6 +16,7 @@ enum ProductStatus {
 enum ImageType {
   front
   back
+  side
   closeup
   lifestyle
 }

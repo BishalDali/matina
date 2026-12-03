@@ -43,6 +43,7 @@ export function ProductsPage() {
   const [isFeatured, setIsFeatured] = useState(false);
   const [displayImage, setDisplayImage] = useState('');
   const [hoverImage, setHoverImage] = useState('');
+  const [sideImage, setSideImage] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [uploadingGallery, setUploadingGallery] = useState(false);
 
@@ -83,6 +84,7 @@ export function ProductsPage() {
     setIsFeatured(false);
     setDisplayImage('');
     setHoverImage('');
+    setSideImage('');
     setGalleryImages([]);
     setShowModal(true);
   };
@@ -101,15 +103,18 @@ export function ProductsPage() {
     setFullDescription(p.fullDescription || '');
     setFabricCare(p.fabricCare || '');
     setIsFeatured(Boolean(p.isFeatured));
-    const frontImg = p.images.find((i) => i.imageType === 'front') ?? p.images[0];
+    const nonSide = p.images.filter((i) => i.imageType !== 'side');
+    const frontImg = nonSide.find((i) => i.imageType === 'front') ?? nonSide[0];
     const backImg =
-      p.images.find((i) => i.imageType === 'back' && i.id !== frontImg?.id) ??
-      (p.images.length > 1 ? p.images[1] : undefined);
-    const restImgs = p.images
+      nonSide.find((i) => i.imageType === 'back' && i.id !== frontImg?.id) ??
+      (nonSide.length > 1 ? nonSide[1] : undefined);
+    const sideImg = p.images.find((i) => i.imageType === 'side');
+    const restImgs = nonSide
       .filter((i) => i.id !== frontImg?.id && i.id !== backImg?.id)
       .map((i) => i.url);
     setDisplayImage(frontImg?.url || '');
     setHoverImage(backImg?.url || '');
+    setSideImage(sideImg?.url || '');
     setGalleryImages(restImgs);
     setShowModal(true);
   };
@@ -142,7 +147,7 @@ export function ProductsPage() {
     const validImages: Array<{
       url: string;
       altText: string;
-      imageType: 'front' | 'back' | 'lifestyle';
+      imageType: 'front' | 'back' | 'side' | 'lifestyle';
       displayOrder: number;
     }> = [];
     if (displayImage) {
@@ -158,6 +163,14 @@ export function ProductsPage() {
         url: hoverImage,
         altText: name,
         imageType: 'back',
+        displayOrder: validImages.length,
+      });
+    }
+    if (sideImage) {
+      validImages.push({
+        url: sideImage,
+        altText: name,
+        imageType: 'side',
         displayOrder: validImages.length,
       });
     }
@@ -435,6 +448,20 @@ export function ProductsPage() {
                   <Star className={`h-3.5 w-3.5 ${isFeatured ? 'fill-amber-500 text-amber-600' : 'text-gray-400'}`} />
                   Feature this product (shown on Interactive Hero Rail &amp; Featured Products)
                 </label>
+
+                {isFeatured && (
+                  <div className="border border-amber-200 bg-amber-50/25 p-3">
+                    <ImageUploader
+                      label="Side View Image (For 3D Hero Rail)"
+                      recommendedSize="Transparent PNG side-profile (200 × 310 px / 2:3)"
+                      value={sideImage}
+                      onChange={setSideImage}
+                    />
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      Shown while hanging sideways on the rail before turning forward on hover for a realistic 3D effect.
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-4 border-t pt-3">
                   <div>

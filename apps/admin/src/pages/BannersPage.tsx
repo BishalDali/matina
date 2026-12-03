@@ -37,6 +37,7 @@ interface CustomRailItem {
   name: string;
   imageUrl: string;
   backImageUrl?: string;
+  sideImageUrl?: string;
   priceText?: string;
   link?: string;
   categoryName?: string;
@@ -206,6 +207,7 @@ export function BannersPage() {
           name: '',
           imageUrl: '',
           backImageUrl: '',
+          sideImageUrl: '',
           priceText: '',
           link: '/shop',
           categoryName: 'Featured',
@@ -443,13 +445,22 @@ export function BannersPage() {
                       className="border px-2.5 py-1.5 text-xs"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <ImageUploader
                       label="Front Image (PNG)"
                       value={item.imageUrl}
                       onChange={(url) => {
                         const copy = [...heroRail.railItems];
                         copy[idx] = { ...copy[idx], imageUrl: url };
+                        setHeroRail({ ...heroRail, railItems: copy });
+                      }}
+                    />
+                    <ImageUploader
+                      label="Side View (PNG)"
+                      value={item.sideImageUrl || ''}
+                      onChange={(url) => {
+                        const copy = [...heroRail.railItems];
+                        copy[idx] = { ...copy[idx], sideImageUrl: url };
                         setHeroRail({ ...heroRail, railItems: copy });
                       }}
                     />

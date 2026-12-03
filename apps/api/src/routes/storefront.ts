@@ -41,12 +41,14 @@ function formatProductCard(product: {
     coloursMap.set(v.colourName, v.colourHex);
   }
 
+  const nonSideImages = product.images.filter((i) => i.imageType !== 'side');
   const displayImg =
-    product.images.find((i) => i.imageType === 'front') ?? product.images[0] ?? null;
+    nonSideImages.find((i) => i.imageType === 'front') ?? nonSideImages[0] ?? null;
   const hoverImg =
-    product.images.find((i) => i.imageType === 'back' && i.url !== displayImg?.url) ??
-    product.images.find((i) => i.url !== displayImg?.url) ??
+    nonSideImages.find((i) => i.imageType === 'back' && i.url !== displayImg?.url) ??
+    nonSideImages.find((i) => i.url !== displayImg?.url) ??
     null;
+  const sideImg = product.images.find((i) => i.imageType === 'side') ?? null;
 
   return {
     id: product.id,
@@ -57,6 +59,7 @@ function formatProductCard(product: {
     imageAlt: displayImg?.altText ?? product.name,
     hoverImageUrl: hoverImg?.url ?? null,
     hoverImageAlt: hoverImg?.altText ?? product.name,
+    sideImageUrl: sideImg?.url ?? null,
     badges: product.badges,
     isFeatured: product.isFeatured,
     inStock: totalStock > 0,
@@ -327,7 +330,10 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
       include: {
         category: true,
         collections: { include: { collection: true } },
-        images: { orderBy: { displayOrder: 'asc' } },
+        images: {
+          where: { imageType: { not: 'side' } },
+          orderBy: { displayOrder: 'asc' },
+        },
         offers: true,
         variants: {
           where: { isActive: true },

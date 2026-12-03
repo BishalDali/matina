@@ -11,6 +11,7 @@ export interface CustomRailItem {
   name: string;
   imageUrl: string;
   backImageUrl?: string;
+  sideImageUrl?: string;
   priceText?: string;
   link?: string;
   categoryName?: string;
@@ -109,6 +110,7 @@ export function MatinaRailHero({
         kind: inferKind(c.name || '', c.categoryName || ''),
         image: c.imageUrl,
         backImage: c.backImageUrl || undefined,
+        sideImage: c.sideImageUrl || undefined,
         tag: c.priceText || undefined,
         details: c.categoryName ? [c.categoryName] : undefined,
       })),
@@ -120,6 +122,7 @@ export function MatinaRailHero({
         color: p.colours?.[0]?.hex || '#1C1917',
         image: p.imageUrl ?? undefined,
         backImage: p.hoverImageUrl ?? undefined,
+        sideImage: p.sideImageUrl ?? undefined,
         tag: formatNPR(p.effectivePriceNpr),
         details: [
           p.category.name,

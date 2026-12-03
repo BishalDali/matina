@@ -9,6 +9,7 @@ export interface ProductCardProps {
   imageAlt: string;
   hoverImageUrl?: string | null;
   hoverImageAlt?: string | null;
+  sideImageUrl?: string | null;
   category: { name: string; slug: string };
   badges: string[];
   inStock: boolean;
