@@ -33,9 +33,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden"
         >
           <img
-            src="/images/temples-bg.jpg"
+            src="/images/temples-bg.png"
             alt=""
-            className="h-full w-full object-cover object-right-bottom opacity-30 mix-blend-multiply"
+            className="h-full w-full object-cover object-right-bottom opacity-25 mix-blend-multiply"
           />
         </div>
         <CustomerAuthProvider>
