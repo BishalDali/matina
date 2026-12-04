@@ -159,7 +159,7 @@ adminOperationsRouter.patch(
   requirePermission('orders:write'),
   async (req, res, next) => {
     try {
-      const { status, note } = orderStatusUpdateSchema.parse(req.body);
+      const { status, note, trackingUrl } = orderStatusUpdateSchema.parse(req.body);
 
       const updated = await prisma.$transaction(async (tx) => {
         const order = await tx.order.findUniqueOrThrow({
@@ -212,16 +212,20 @@ adminOperationsRouter.patch(
           }
         }
 
+        const cleanTrackingUrl = trackingUrl?.trim() || null;
         const nextOrder = await tx.order.update({
           where: { id: order.id },
-          data: { status },
+          data: {
+            status,
+            ...(cleanTrackingUrl !== null ? { trackingUrl: cleanTrackingUrl } : {}),
+          },
         });
 
         await tx.orderStatusHistory.create({
           data: {
             orderId: order.id,
             status,
-            note: note || null,
+            note: note || (cleanTrackingUrl ? 'Pathao delivery tracking link added' : null),
             changedByAdminId: req.admin?.sub,
           },
         });

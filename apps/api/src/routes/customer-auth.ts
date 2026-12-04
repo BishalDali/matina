@@ -157,7 +157,19 @@ customerAuthRouter.get('/auth/orders', requireCustomerAuth, async (req, res, nex
         history: { orderBy: { createdAt: 'asc' } },
       },
     });
-    res.json(orders);
+    res.json(
+      orders.map((o) => {
+        const fallbackTrackingUrl =
+          [...o.history]
+            .reverse()
+            .find((h) => h.note && /^https?:\/\//i.test(h.note.trim()))
+            ?.note?.trim() ?? null;
+        return {
+          ...o,
+          trackingUrl: o.trackingUrl || fallbackTrackingUrl,
+        };
+      })
+    );
   } catch (err) {
     next(err);
   }

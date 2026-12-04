@@ -53,6 +53,13 @@ export const adminLoginSchema = z.object({
 export const orderStatusUpdateSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   note: z.string().trim().max(500).optional().default(''),
+  trackingUrl: z
+    .string()
+    .trim()
+    .url('Please enter a valid tracking URL')
+    .max(1000)
+    .optional()
+    .or(z.literal('')),
 });
 
 export const adminUserCreateSchema = z.object({

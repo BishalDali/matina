@@ -8,6 +8,7 @@ interface TrackedOrder {
   orderNumber: string;
   status: string;
   statusLabel: string;
+  trackingUrl?: string | null;
   paymentMethod: string;
   totalNpr: number;
   district: string;
@@ -116,7 +117,20 @@ export default function TrackOrderPage() {
                 <li key={idx} className="relative">
                   <span className="absolute -left-[25px] top-1 h-2.5 w-2.5 rounded-full bg-terracotta" />
                   <p className="text-sm font-semibold text-charcoal">{step.statusLabel}</p>
-                  {step.note && <p className="text-xs text-charcoal/70">{step.note}</p>}
+                  {step.note && (
+                    /^https?:\/\//i.test(step.note.trim()) ? (
+                      <a
+                        href={step.note.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-terracotta underline break-all"
+                      >
+                        View Courier Tracking
+                      </a>
+                    ) : (
+                      <p className="text-xs text-charcoal/70">{step.note}</p>
+                    )
+                  )}
                   <p className="text-[11px] text-charcoal/50">
                     {new Date(step.createdAt).toLocaleString()}
                   </p>
@@ -124,6 +138,32 @@ export default function TrackOrderPage() {
               ))}
             </ol>
           </div>
+
+          {result.trackingUrl && (
+            <div className="border-t border-cream pt-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">
+                  Live Pathao Delivery Tracking
+                </h2>
+                <a
+                  href={result.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold uppercase tracking-wider text-terracotta hover:underline"
+                >
+                  Open in Pathao &nearr;
+                </a>
+              </div>
+              <div className="overflow-hidden border border-cream bg-white">
+                <iframe
+                  src={result.trackingUrl}
+                  title="Pathao Delivery Tracking"
+                  className="h-[580px] w-full border-0"
+                  loading="lazy"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="border-t border-cream pt-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">

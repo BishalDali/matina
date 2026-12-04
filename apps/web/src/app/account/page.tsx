@@ -14,6 +14,7 @@ interface CustomerOrder {
   paymentMethod: string;
   paymentStatus: string;
   status: OrderStatus;
+  trackingUrl?: string | null;
   createdAt: string;
   items: Array<{
     id: string;
@@ -28,6 +29,7 @@ export default function AccountPage() {
   const router = useRouter();
   const { customer, loading, logout } = useCustomerAuth();
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [expandedTrackingId, setExpandedTrackingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !customer) {
@@ -97,6 +99,17 @@ export default function AccountPage() {
                     {ORDER_STATUS_LABELS[o.status]}
                   </span>
                   <span className="font-semibold">{formatNPR(o.totalNpr)}</span>
+                  {o.trackingUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedTrackingId(expandedTrackingId === o.id ? null : o.id)
+                      }
+                      className="border border-terracotta px-3 py-1 text-xs font-semibold uppercase text-terracotta hover:bg-terracotta hover:text-ivory"
+                    >
+                      {expandedTrackingId === o.id ? 'Hide Tracking' : 'Track Delivery'}
+                    </button>
+                  )}
                   {o.paymentMethod === 'FONEPAY' && o.paymentStatus !== 'paid' && o.status !== 'cancelled' && (
                     <Link
                       href={`/pay/fonepay/${o.orderNumber}`}
@@ -114,6 +127,31 @@ export default function AccountPage() {
                   </li>
                 ))}
               </ul>
+              {o.trackingUrl && expandedTrackingId === o.id && (
+                <div className="mt-4 border-t border-cream pt-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">
+                      Live Pathao Delivery Tracking
+                    </span>
+                    <a
+                      href={o.trackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold uppercase tracking-wider text-terracotta hover:underline"
+                    >
+                      Open in Pathao &nearr;
+                    </a>
+                  </div>
+                  <div className="overflow-hidden border border-cream bg-white">
+                    <iframe
+                      src={o.trackingUrl}
+                      title={`Pathao Tracking for ${o.orderNumber}`}
+                      className="h-[540px] w-full border-0"
+                      loading="lazy"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

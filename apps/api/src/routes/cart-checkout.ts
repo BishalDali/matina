@@ -607,11 +607,18 @@ cartCheckoutRouter.post('/orders/track', trackLimiter, async (req, res, next) =>
       });
     }
 
+    const fallbackTrackingUrl =
+      [...order.history]
+        .reverse()
+        .find((h) => h.note && /^https?:\/\//i.test(h.note.trim()))
+        ?.note?.trim() ?? null;
+
     // Do not expose private street address or internal notes
     res.json({
       orderNumber: order.orderNumber,
       status: order.status,
       statusLabel: ORDER_STATUS_LABELS[order.status as OrderStatus],
+      trackingUrl: order.trackingUrl || fallbackTrackingUrl,
       paymentMethod: order.paymentMethod,
       totalNpr: order.totalNpr,
       district: order.district,

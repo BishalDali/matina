@@ -471,6 +471,7 @@ model Order {
   fonepayPrn     String?     @unique @map("fonepay_prn")
   fonepayTraceId String?     @map("fonepay_trace_id")
   status         OrderStatus @default(confirmed)
+  trackingUrl    String?     @map("tracking_url")
   idempotencyKey String      @unique @map("idempotency_key")
   internalNotes  String?     @map("internal_notes")
   createdAt      DateTime    @default(now()) @map("created_at")

@@ -19,6 +19,7 @@ interface OrderSummary {
   streetTole: string;
   totalNpr: number;
   status: OrderStatus;
+  trackingUrl: string | null;
   internalNotes: string | null;
   createdAt: string;
   items: Array<{
@@ -38,6 +39,7 @@ export function OrdersPage() {
   const [selected, setSelected] = useState<OrderSummary | null>(null);
   const [nextStatus, setNextStatus] = useState<OrderStatus>('confirmed');
   const [statusNote, setStatusNote] = useState('');
+  const [trackingUrl, setTrackingUrl] = useState('');
 
   const loadOrders = useCallback(async () => {
     const params = new URLSearchParams();
@@ -55,9 +57,14 @@ export function OrdersPage() {
     if (!selected) return;
     await adminFetch(`/admin/orders/${selected.id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: nextStatus, note: statusNote }),
+      body: JSON.stringify({
+        status: nextStatus,
+        note: statusNote,
+        trackingUrl: trackingUrl.trim(),
+      }),
     });
     setStatusNote('');
+    setTrackingUrl('');
     setSelected(null);
     loadOrders();
   };
@@ -118,7 +125,12 @@ export function OrdersPage() {
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => { setSelected(o); setNextStatus(o.status); }}
+                      onClick={() => {
+                        setSelected(o);
+                        setNextStatus(o.status);
+                        setTrackingUrl(o.trackingUrl || '');
+                        setStatusNote('');
+                      }}
                       className="text-xs font-semibold text-terracotta hover:underline"
                     >
                       Manage
@@ -184,6 +196,23 @@ export function OrdersPage() {
                   <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>
                 ))}
               </select>
+              {(nextStatus === 'shipped' || trackingUrl) && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-gray-600">
+                    Pathao Delivery Tracking Link
+                  </label>
+                  <input
+                    type="url"
+                    value={trackingUrl}
+                    onChange={(e) => setTrackingUrl(e.target.value)}
+                    placeholder="https://parcel.pathao.com/tracking?consignment_id=...&phone=..."
+                    className="w-full border px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    Customers will see live Pathao tracking directly on their order status page.
+                  </p>
+                </div>
+              )}
               <input
                 value={statusNote}
                 onChange={(e) => setStatusNote(e.target.value)}
