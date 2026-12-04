@@ -7,6 +7,7 @@ import { Menu, Search, ShoppingBag, User, X, ChevronDown } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useCart } from './CartContext';
 import { useCustomerAuth } from './CustomerAuthContext';
+import { HangingEvilEye } from './HangingEvilEye';
 
 interface NavData {
   categories: Array<{ id: string; name: string; slug: string }>;
@@ -197,6 +198,7 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <HangingEvilEye />
           <button
             type="button"
             aria-label="Search"
