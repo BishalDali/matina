@@ -866,11 +866,23 @@ export function ClothingRailHero({
     const swing = s.swing[i] ?? 0;
     const yPos = s.y[i] ?? 0;
     const sc = s.scale[i] ?? 1;
+    const activeIdx = live.current.active;
+    const stackDepth = activeIdx !== null ? Math.abs(i - activeIdx) : i;
     slot.style.transform = `translate3d(${((s.x[i] ?? 0) - w / 2).toFixed(2)}px,${yPos.toFixed(2)}px,0) scale(${sc.toFixed(3)})`;
-    slot.style.zIndex = s.drag === i ? "50" : live.current.active === i ? "30" : String(10 + i);
+    slot.style.zIndex =
+      s.drag === i
+        ? "50"
+        : activeIdx === i
+        ? "30"
+        : String(Math.max(5, 28 - stackDepth));
     const sw = swings.current[i];
     if (sw) sw.style.transform = `rotate(${swing.toFixed(3)}deg)`;
     const e = clamp(1 - angle / REST, 0, 1);
+    const depthDim =
+      activeIdx !== null && activeIdx !== i && s.drag !== i
+        ? clamp(1 - stackDepth * 0.035 * (1 - e), 0.82, 1)
+        : 1;
+    slot.style.filter = depthDim < 0.999 ? `brightness(${depthDim.toFixed(3)})` : "";
     const tu = turns.current[i];
     const sd = sides.current[i];
     const fadeIn = clamp((e - 0.25) / 0.5, 0, 1);
@@ -893,7 +905,11 @@ export function ClothingRailHero({
     const shadow = shadows.current[i];
     if (shadow) shadow.style.transform = `translate3d(${(w * 0.05).toFixed(1)}px, ${(h * 0.035).toFixed(1)}px, 0) scaleX(${Math.max(0.12, Math.abs(Math.cos((angle * Math.PI) / 180))).toFixed(3)})`;
     const tag = tags.current[i];
-    if (tag) tag.style.transform = `rotate(${(-12 + (s.tag[i] ?? 0)).toFixed(2)}deg)`;
+    if (tag) {
+      tag.style.transform = `rotate(${(-12 + (s.tag[i] ?? 0)).toFixed(2)}deg)`;
+      const showTag = live.current.active === i || s.drag === i ? smoothIn : 0;
+      tag.style.opacity = showTag.toFixed(3);
+    }
   }, []);
 
   const step = React.useCallback((now: number) => {
@@ -938,11 +954,11 @@ export function ClothingRailHero({
         s.vtag[i] = (s.vtag[i] ?? 0) + tagA * sdt;
         s.tag[i] = clamp((s.tag[i] ?? 0) + (s.vtag[i] ?? 0) * sdt, -30, 30);
       }
-      for (let pass = 0; pass < 2; pass++) {
+      for (let pass = 0; pass < 4; pass++) {
         for (let i = 0; i < n - 1; i++) {
           const a = s.x[i] ?? 0;
           const b = s.x[i + 1] ?? 0;
-          const minGap = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.025;
+          const minGap = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + Math.max(24, h * 0.032);
           const overlap = minGap - (b - a);
           if (overlap <= 0) continue;
           if (i === s.drag) s.x[i + 1] = b + overlap;
@@ -956,13 +972,13 @@ export function ClothingRailHero({
             if (i + 1 !== s.drag) s.vx[i + 1] = shared;
           }
         }
-      }
-      if (!carousel && n > 0) {
-        const edge = h * 0.06;
-        const first = edge + footprint(h, s.turn[0] ?? REST, live.current.sideWidths[0]) / 2;
-        const last = width - edge - footprint(h, s.turn[n - 1] ?? REST, live.current.sideWidths[n - 1]) / 2;
-        if ((s.x[0] ?? 0) < first) { s.x[0] = first; s.vx[0] = Math.abs(s.vx[0] ?? 0) * 0.3; }
-        if ((s.x[n - 1] ?? 0) > last) { s.x[n - 1] = last; s.vx[n - 1] = -Math.abs(s.vx[n - 1] ?? 0) * 0.3; }
+        if (!carousel && n > 0) {
+          const edge = Math.max(26, h * 0.095);
+          const first = edge + footprint(h, s.turn[0] ?? REST, live.current.sideWidths[0]) / 2;
+          const last = width - edge - footprint(h, s.turn[n - 1] ?? REST, live.current.sideWidths[n - 1]) / 2;
+          if ((s.x[0] ?? 0) < first) { s.x[0] = first; s.vx[0] = Math.abs(s.vx[0] ?? 0) * 0.3; }
+          if ((s.x[n - 1] ?? 0) > last) { s.x[n - 1] = last; s.vx[n - 1] = -Math.abs(s.vx[n - 1] ?? 0) * 0.3; }
+        }
       }
     }
     for (let i = 0; i < n; i++) {
@@ -1347,7 +1363,7 @@ export function ClothingRailHero({
               aria-describedby={`${uid}-caption`}
               aria-pressed={turned}
               className="absolute left-0 cursor-pointer rounded-xl outline-none focus:outline-none"
-              style={{ top: railY - (HOOK_TOP / VB_H) * h, width: boxW, height: h, zIndex: turned ? 30 : 10 + i, visibility: lifted === i ? "hidden" : undefined, opacity: ready ? 1 : 0, transition: reduced ? undefined : `opacity 700ms ease ${i * 45}ms`, transform: `translate3d(${((sim.current.x[i] ?? 0) - boxW / 2).toFixed(2)}px,0,0)` }}
+              style={{ top: railY - (HOOK_TOP / VB_H) * h, width: boxW, height: h, zIndex: turned ? 30 : Math.max(5, 28 - (active !== null ? Math.abs(i - active) : i)), visibility: lifted === i ? "hidden" : undefined, opacity: ready ? 1 : 0, transition: reduced ? undefined : `opacity 700ms ease ${i * 45}ms`, transform: `translate3d(${((sim.current.x[i] ?? 0) - boxW / 2).toFixed(2)}px,0,0)` }}
               onFocus={() => { setFocusIndex(i); if (pointer.current.id < 0) { stop(); choose(i); } }}
               onClick={(event) => { const pending = pendingOpen.current; pendingOpen.current = -1; if (event.detail === 0 || pending === i) open(i); }}
             >
