@@ -402,6 +402,8 @@ const HOOK = "M100,36 L100,-0.4 C100,-3.4 102.2,-4.2 103.9,-2.8 C104.9,-2 105.4,
 const HOOK_HI = "M99.5,30 L99.5,-0.2 C99.5,-2.4 101,-3.2 102.4,-2.6";
 const BAR = "M38,57 Q70,38 100,36 Q130,38 162,57";
 const BAR_HI = "M40,54.5 Q71,35.5 100,33.5 Q129,35.5 160,54.5";
+const BAR_PHOTO = "M42,61 Q71,43 100,41 Q129,43 158,61";
+const BAR_PHOTO_HI = "M44,58.5 Q72,40.5 100,38.5 Q128,40.5 156,58.5";
 
 function Hook({ uid }: { uid: string }) {
   return (
@@ -419,6 +421,8 @@ function Hook({ uid }: { uid: string }) {
 function Hanger({ uid, side, kind, material }: { uid: string; side: "front" | "back"; kind: GarmentKind | null; material: "wood" | "matte" | "none" }) {
   const art = kind ? artFor(kind, side) : null;
   const bar = material === "wood" ? `url(#${uid}-wood)` : "currentColor";
+  const barPath = kind === null ? BAR_PHOTO : BAR;
+  const barHiPath = kind === null ? BAR_PHOTO_HI : BAR_HI;
   return (
     <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className={`absolute inset-0 size-full overflow-visible ${material === "matte" ? "text-charcoal/85" : ""}`}>
       {art?.hood && <path d={art.hood} fill="var(--garment-color)" />}
@@ -426,10 +430,10 @@ function Hanger({ uid, side, kind, material }: { uid: string; side: "front" | "b
       {art?.under && <path d={art.under} fill="var(--garment-under)" />}
       {material !== "none" && (
         <>
-          <path d={BAR} fill="none" stroke="black" strokeOpacity="0.25" strokeWidth="9.5" strokeLinecap="round" transform="translate(0.6 1.6)" />
-          <path d={BAR} fill="none" stroke={bar} strokeWidth="8.5" strokeLinecap="round" />
-          {material === "wood" && <path d={BAR} fill="none" stroke={`url(#${uid}-woodgrain)`} strokeWidth="8.5" strokeLinecap="round" />}
-          <path d={BAR_HI} fill="none" stroke="white" strokeOpacity={material === "wood" ? 0.3 : 0.14} strokeWidth="1.1" strokeLinecap="round" />
+          <path d={barPath} fill="none" stroke="black" strokeOpacity="0.25" strokeWidth="9.5" strokeLinecap="round" transform="translate(0.6 1.6)" />
+          <path d={barPath} fill="none" stroke={bar} strokeWidth="8.5" strokeLinecap="round" />
+          {material === "wood" && <path d={barPath} fill="none" stroke={`url(#${uid}-woodgrain)`} strokeWidth="8.5" strokeLinecap="round" />}
+          <path d={barHiPath} fill="none" stroke="white" strokeOpacity={material === "wood" ? 0.3 : 0.14} strokeWidth="1.1" strokeLinecap="round" />
           <Hook uid={uid} />
         </>
       )}
@@ -617,14 +621,18 @@ function computePhotoAlignment(
   }
 }
 
-function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
+function usePhotoAlignment(src: string | undefined, full: boolean) {
   const boxAspect = full ? ASPECT : ASPECT / 0.92;
-  const cacheKey = `${src}::${full ? "1" : "0"}`;
-  const [transform, setTransform] = React.useState<string | null>(
-    () => photoAlignCache.get(cacheKey) ?? null
+  const cacheKey = src ? `${src}::${full ? "1" : "0"}` : "";
+  const [transform, setTransform] = React.useState<string | null>(() =>
+    cacheKey ? (photoAlignCache.get(cacheKey) ?? null) : null
   );
 
   React.useEffect(() => {
+    if (!src || !cacheKey) {
+      setTransform(null);
+      return;
+    }
     const cached = photoAlignCache.get(cacheKey);
     if (cached) {
       setTransform(cached);
@@ -647,6 +655,13 @@ function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) 
     };
   }, [src, boxAspect, cacheKey]);
 
+  return transform;
+}
+
+function Photo({ src, alt, full, transformOverride }: { src: string; alt: string; full: boolean; transformOverride?: string | null }) {
+  const detected = usePhotoAlignment(transformOverride === undefined ? src : undefined, full);
+  const transform = transformOverride !== undefined ? transformOverride : detected;
+
   return (
     <img
       src={src}
@@ -658,6 +673,69 @@ function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) 
         full ? "top-0 h-full" : "top-[8%] h-[92%]"
       }`}
     />
+  );
+}
+
+function AlignedPhotoFace({
+  src,
+  alt,
+  full,
+  photoBox,
+  shadeRef,
+}: {
+  src: string;
+  alt: string;
+  full: boolean;
+  photoBox: string;
+  shadeRef?: (node: HTMLSpanElement | null) => void;
+}) {
+  const transform = usePhotoAlignment(src, full);
+  return (
+    <>
+      <Photo src={src} alt={alt} full={full} transformOverride={transform} />
+      {shadeRef && (
+        <span
+          ref={shadeRef}
+          className={`pointer-events-none absolute bg-black ${photoBox}`}
+          style={{
+            opacity: "var(--shade, 0.2)",
+            transform: transform ?? undefined,
+            transformOrigin: "0 0",
+            WebkitMask: `url("${src}") top center / contain no-repeat`,
+            mask: `url("${src}") top center / contain no-repeat`,
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AlignedShadowLayer({
+  src,
+  full,
+  photoBox,
+  shadowRef,
+}: {
+  src?: string;
+  full: boolean;
+  photoBox: string;
+  shadowRef: (node: HTMLSpanElement | null) => void;
+}) {
+  const transform = usePhotoAlignment(src, full);
+  return (
+    <span
+      className="pointer-events-none absolute inset-0"
+      style={transform ? { transform, transformOrigin: "0 0" } : undefined}
+    >
+      <span
+        ref={shadowRef}
+        className={`absolute block bg-black opacity-[0.16] ${src ? photoBox : "inset-0"}`}
+        style={{
+          WebkitMask: `${src ? `url("${src}")` : ""} top center / contain no-repeat`,
+          mask: `${src ? `url("${src}")` : ""} top center / contain no-repeat`,
+        }}
+      />
+    </span>
   );
 }
 
@@ -1275,7 +1353,16 @@ export function ClothingRailHero({
             >
               <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
                 <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
-                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16]  ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                  {item.image ? (
+                    <AlignedShadowLayer
+                      src={item.image}
+                      full={hanger === "none"}
+                      photoBox={photoBox}
+                      shadowRef={(node) => { shadows.current[i] = node; }}
+                    />
+                  ) : (
+                    <span ref={(node) => { shadows.current[i] = node; }} className="absolute inset-0 block bg-black opacity-[0.16]" style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                  )}
                 </span>
                 {(item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
@@ -1288,10 +1375,20 @@ export function ClothingRailHero({
                     <span key={side} data-face={side} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: side === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
                       <Hanger uid={uid} side={side} kind={item.image ? null : kind} material={hanger} />
                       <span ref={side === "front" ? (node) => { drapes.current[i] = node; } : undefined} data-drape className="absolute inset-0 origin-top [transform:skewX(var(--drape,0deg))]" style={side === "back" ? { transform: "skewX(calc(var(--drape, 0deg) * -1))" } : undefined}>
-                        {item.image
-                          ? <Photo src={(side === "back" ? item.backImage : undefined) ?? item.image} alt="" full={hanger === "none"} />
-                          : <Fabric uid={uid} kind={kind} side={side} color={color} trim={trim} />}
-                        <span ref={side === "front" ? (node) => { shades.current[i] = node; } : undefined} className={`pointer-events-none absolute bg-black ${item.image ? photoBox : "inset-0"}`} style={{ opacity: "var(--shade, 0.2)", WebkitMask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat`, mask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat` }} />
+                        {item.image ? (
+                          <AlignedPhotoFace
+                            src={(side === "back" ? item.backImage : undefined) ?? item.image}
+                            alt=""
+                            full={hanger === "none"}
+                            photoBox={photoBox}
+                            shadeRef={side === "front" ? (node) => { shades.current[i] = node; } : undefined}
+                          />
+                        ) : (
+                          <>
+                            <Fabric uid={uid} kind={kind} side={side} color={color} trim={trim} />
+                            <span ref={side === "front" ? (node) => { shades.current[i] = node; } : undefined} className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: "var(--shade, 0.2)", WebkitMask: `${silhouetteMask(kind, side)} top center / contain no-repeat`, mask: `${silhouetteMask(kind, side)} top center / contain no-repeat` }} />
+                          </>
+                        )}
                       </span>
                     </span>
                   ))}
