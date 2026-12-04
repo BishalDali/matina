@@ -158,7 +158,8 @@ export default async function HomePage() {
 
           case 'categories':
             return (
-              <section key={section.id} className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+              <section key={section.id} className="border-t border-cream bg-ivory/85 py-16">
+                <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="mb-8 flex items-end justify-between">
                   <div>
                     <h2 className="font-serif text-3xl font-medium text-charcoal sm:text-4xl">
@@ -190,13 +191,14 @@ export default async function HomePage() {
                       </p>
                     </Link>
                   ))}
-                </div>
-              </section>
-            );
+                    </div>
+                  </div>
+                </section>
+              );
 
           case 'collections':
             return (
-              <section key={section.id} className="border-y border-charcoal/10 bg-charcoal/[0.06] py-16">
+              <section key={section.id} className="border-y border-[#E2D6C3] bg-stone/90 py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                   <div className="mb-8">
                     <h2 className="font-serif text-3xl font-medium text-charcoal sm:text-4xl">
@@ -239,7 +241,8 @@ export default async function HomePage() {
 
           case 'featured_products':
             return (
-              <section key={section.id} className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+              <section key={section.id} className="bg-ivory/85 py-16">
+                <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="mb-8 flex items-end justify-between">
                   <div>
                     <h2 className="font-serif text-3xl font-medium text-charcoal sm:text-4xl">
@@ -257,6 +260,7 @@ export default async function HomePage() {
                   {data!.featuredProducts.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
+                </div>
                 </div>
               </section>
             );
@@ -292,7 +296,8 @@ export default async function HomePage() {
 
           case 'brand_story':
             return (
-              <section key={section.id} className="mx-auto max-w-4xl px-4 py-16 text-center sm:px-6">
+              <section key={section.id} className="border-t border-cream bg-[#F5EFE4]/90 py-16">
+                <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
                 <p className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">
                   {section.subtitle || 'Heritage'}
                 </p>
@@ -309,12 +314,13 @@ export default async function HomePage() {
                 >
                   {section.configJson?.ctaText || 'Read Our Story'}
                 </Link>
+                </div>
               </section>
             );
 
           case 'instagram':
             return (
-              <section key={section.id} className="border-t border-charcoal/10 bg-charcoal/[0.045] py-16">
+              <section key={section.id} className="border-t border-[#E2D6C3] bg-stone/85 py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                   <div className="mb-8 flex flex-col items-center text-center">
                     <h2 className="font-serif text-3xl font-medium text-charcoal">
