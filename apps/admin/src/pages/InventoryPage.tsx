@@ -35,6 +35,8 @@ export function InventoryPage() {
   const [availableQty, setAvailableQty] = useState(10);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -84,28 +86,35 @@ export function InventoryPage() {
   };
 
   const adjust = async (blankStockId: string, delta: number) => {
-    await adminFetch('/admin/inventory/adjust', {
-      method: 'POST',
-      body: JSON.stringify({
-        blankStockId,
-        delta,
-        reason: delta > 0 ? 'restock' : 'manual_adjustment',
-        note: 'Quick adjustment from Blank Stock view',
-      }),
-    });
-    load();
+    setError(null);
+    try {
+      await adminFetch('/admin/inventory/adjust', {
+        method: 'POST',
+        body: JSON.stringify({
+          blankStockId,
+          delta,
+          reason: delta > 0 ? 'restock' : 'manual_adjustment',
+          note: 'Quick adjustment from Blank Stock view',
+        }),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to adjust stock');
+    }
   };
 
   const handleDelete = async (row: BlankStockRow) => {
-    if (
-      !window.confirm(
-        `Remove ${row.category.name} / ${row.colourName} / ${row.size} from shared blank stock? This will deactivate it on all ${row.category.name} designs.`
-      )
-    ) {
-      return;
+    setError(null);
+    setDeletingId(row.id);
+    try {
+      await adminFetch(`/admin/inventory/${row.id}`, { method: 'DELETE' });
+      setConfirmDeleteId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete blank stock');
+    } finally {
+      setDeletingId(null);
     }
-    await adminFetch(`/admin/inventory/${row.id}`, { method: 'DELETE' });
-    load();
   };
 
   return (
@@ -328,13 +337,33 @@ export function InventoryPage() {
                   >
                     -1
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(r)}
-                    className="ml-2 text-xs text-red-600 hover:underline"
-                  >
-                    Delete
-                  </button>
+                  {confirmDeleteId === r.id ? (
+                    <span className="ml-2 inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={deletingId === r.id}
+                        onClick={() => handleDelete(r)}
+                        className="bg-red-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {deletingId === r.id ? 'Deleting...' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="border px-2 py-0.5 text-xs hover:bg-gray-100"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(r.id)}
+                      className="ml-2 text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

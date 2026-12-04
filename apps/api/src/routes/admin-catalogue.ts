@@ -636,7 +636,7 @@ adminCatalogueRouter.delete(
   async (req, res, next) => {
     try {
       await prisma.$transaction(async (tx) => {
-        const blank = await tx.blankStock.findUniqueOrThrow({
+        const blank = await tx.blankStock.findUnique({
           where: { id: req.params.id },
           include: {
             variants: {
@@ -644,15 +644,24 @@ adminCatalogueRouter.delete(
             },
           },
         });
+        if (!blank) return;
 
-        const hasOrderRefs = blank.variants.some((v) => v._count.orderItems > 0);
-        await tx.productVariant.updateMany({
-          where: { blankStockId: blank.id },
-          data: { isActive: false, blankStockId: null },
-        });
-        if (!hasOrderRefs) {
+        const referencedIds = blank.variants
+          .filter((v) => v._count.orderItems > 0)
+          .map((v) => v.id);
+        const deletableIds = blank.variants
+          .filter((v) => v._count.orderItems === 0)
+          .map((v) => v.id);
+
+        if (referencedIds.length > 0) {
+          await tx.productVariant.updateMany({
+            where: { id: { in: referencedIds } },
+            data: { isActive: false, blankStockId: null },
+          });
+        }
+        if (deletableIds.length > 0) {
           await tx.productVariant.deleteMany({
-            where: { id: { in: blank.variants.map((v) => v.id) } },
+            where: { id: { in: deletableIds } },
           });
         }
         await tx.blankStock.delete({ where: { id: blank.id } });
