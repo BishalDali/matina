@@ -752,21 +752,124 @@ export function MatinaRailHero({
         <button
           type="button"
           onClick={() => setBasketOpen((v) => !v)}
-          className={`flex items-center gap-2.5 rounded-full border px-4 py-2.5 text-xs font-semibold uppercase tracking-widest shadow-lg backdrop-blur-md transition-all ${
+          aria-label={`Rail Basket (${basketItems.length})`}
+          className={`group relative flex flex-col items-center rounded-2xl border px-3.5 pb-2 pt-2.5 shadow-xl backdrop-blur-md transition-all duration-300 ${
             dragState.overBasket
-              ? 'border-terracotta bg-terracotta text-ivory ring-4 ring-terracotta/30'
+              ? 'border-terracotta bg-terracotta/15 ring-4 ring-terracotta/30'
               : dragState.active
-              ? 'border-terracotta bg-ivory/90 text-terracotta ring-2 ring-terracotta/25'
-              : 'border-charcoal/15 bg-ivory/85 text-charcoal hover:border-charcoal'
+              ? 'border-terracotta/70 bg-ivory/90 ring-2 ring-terracotta/20'
+              : 'border-charcoal/15 bg-ivory/85 hover:border-charcoal/40 hover:bg-ivory'
           }`}
         >
-          <ShoppingBasket className="h-4 w-4" />
-          <span>
+          {/* Item count badge */}
+          <span
+            className={`absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold shadow transition-transform ${
+              justDropped ? 'scale-125' : 'scale-100'
+            } ${
+              basketItems.length > 0
+                ? 'bg-terracotta text-ivory'
+                : 'bg-charcoal text-ivory'
+            }`}
+          >
+            {basketItems.length}
+          </span>
+
+          {/* Boutique Woven / Wire Basket SVG */}
+          <svg
+            viewBox="0 0 88 68"
+            className="h-12 w-16 drop-shadow-sm transition-transform duration-300 group-hover:scale-105"
+            aria-hidden="true"
+          >
+            {/* Floor shadow */}
+            <ellipse cx="44" cy="63" rx="28" ry="3.5" fill="rgb(28 25 23 / 0.14)" />
+
+            {/* Handle (tilts back slightly when dragging over) */}
+            <g
+              className="origin-[44px_26px] transition-transform duration-300"
+              style={{
+                transform: dragState.overBasket
+                  ? 'translateY(-3px) scaleY(1.06)'
+                  : 'none',
+              }}
+            >
+              <path
+                d="M23 26 C24 8, 64 8, 65 26"
+                fill="none"
+                stroke="#3A332E"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+              <rect
+                x="35"
+                y="8.5"
+                width="18"
+                height="5"
+                rx="2.5"
+                fill="#8B5A2B"
+                stroke="#5C3A1B"
+                strokeWidth="0.8"
+              />
+            </g>
+
+            {/* Basket interior */}
+            <path
+              d="M14 26 L74 26 L66 57 C65.4 59.4 63.4 61 61 61 L27 61 C24.6 61 22.6 59.4 22 57 Z"
+              fill="#D9CBB8"
+              stroke="#4A4038"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            {/* Inner depth */}
+            <path
+              d="M17 28 L71 28 L65 36 L23 36 Z"
+              fill="#B9A68E"
+              opacity="0.65"
+            />
+
+            {/* Woven horizontal bands */}
+            <path
+              d="M16.5 36 L71.5 36 M18.8 45 L69.2 45 M21 53.5 L67 53.5"
+              stroke="#6F5B48"
+              strokeWidth="1.2"
+              strokeOpacity="0.55"
+            />
+            {/* Woven vertical ribs */}
+            <path
+              d="M27 28 L29.5 60 M36 28 L37 60 M44 28 L44 60 M52 28 L51 60 M61 28 L58.5 60"
+              stroke="#6F5B48"
+              strokeWidth="1.2"
+              strokeOpacity="0.55"
+            />
+
+            {/* Top rim */}
+            <rect
+              x="11"
+              y="23"
+              width="66"
+              height="5.5"
+              rx="2.75"
+              fill="#9C6B3F"
+              stroke="#4A4038"
+              strokeWidth="1.3"
+            />
+            <line
+              x1="14"
+              y1="24.6"
+              x2="74"
+              y2="24.6"
+              stroke="white"
+              strokeOpacity="0.3"
+              strokeWidth="0.9"
+              strokeLinecap="round"
+            />
+          </svg>
+
+          <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-charcoal">
             {dragState.overBasket
-              ? 'Drop in Basket'
+              ? 'Drop Here'
               : dragState.active
-              ? 'Drag here for Basket'
-              : `Rail Basket (${basketItems.length})`}
+              ? 'Drop in Basket'
+              : 'Rail Basket'}
           </span>
         </button>
       </div>

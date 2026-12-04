@@ -789,6 +789,7 @@ export function ClothingRailHero({
     const yPos = s.y[i] ?? 0;
     const sc = s.scale[i] ?? 1;
     slot.style.transform = `translate3d(${((s.x[i] ?? 0) - w / 2).toFixed(2)}px,${yPos.toFixed(2)}px,0) scale(${sc.toFixed(3)})`;
+    slot.style.zIndex = s.drag === i ? "50" : live.current.active === i ? "30" : String(10 + i);
     const sw = swings.current[i];
     if (sw) sw.style.transform = `rotate(${swing.toFixed(3)}deg)`;
     const e = clamp(1 - angle / REST, 0, 1);
@@ -1204,7 +1205,7 @@ export function ClothingRailHero({
       data-mode={size.carousel ? "carousel" : "rail"}
       data-active={active ?? ""}
       aria-roledescription="clothing rail"
-      className={`relative isolate w-full overflow-hidden bg-ivory text-charcoal ${className ?? ""}`}
+      className={`relative w-full overflow-x-clip bg-ivory text-charcoal ${className ?? ""}`}
     >
       <Defs uid={uid} />
       {backdrop ?? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "radial-gradient(120% 70% at 18% 0%, color-mix(in oklab, rgb(28 25 23) 7%, transparent), transparent 62%), linear-gradient(to bottom, transparent 55%, color-mix(in oklab, rgb(28 25 23) 5%, transparent))" }} />}
@@ -1220,7 +1221,7 @@ export function ClothingRailHero({
         data-stage
         role="group"
         aria-label={heading ?? "Clothing rail"}
-        className="relative mt-5 w-full touch-pan-y select-none"
+        className="relative z-20 mt-5 w-full touch-pan-y select-none"
         style={{ height: Math.round(railY + h * bottom + h * 0.05 + 12), overflowX: "clip" }}
         onPointerMove={onPointerMove}
         onPointerDown={onPointerDown}
