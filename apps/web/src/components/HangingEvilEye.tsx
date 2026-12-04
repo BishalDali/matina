@@ -10,6 +10,7 @@ export function HangingEvilEye() {
   const state = useRef({
     x: 0,
     y: 0,
+    restX: 0,
     vx: 0,
     vy: 0,
     dragging: false,
@@ -18,6 +19,7 @@ export function HangingEvilEye() {
     startY: 0,
     raf: 0,
     last: 0,
+    motionBound: false,
   });
 
   // Base resting length of the top hanging cord inside the container
@@ -50,12 +52,12 @@ export function HangingEvilEye() {
     s.last = now;
 
     if (!s.dragging) {
-      // Gravity pendulum swing on X + elastic cord snap-back on Y
+      // Gravity pendulum swing on X (toward phone tilt restX) + elastic cord snap-back on Y
       const kX = 46;
       const dampX = 2.4;
       const kY = 210;
       const dampY = 14;
-      const ax = -kX * s.x - dampX * s.vx;
+      const ax = -kX * (s.x - s.restX) - dampX * s.vx;
       const ay = -kY * s.y - dampY * s.vy;
       s.vx += ax * dt;
       s.vy += ay * dt;
@@ -67,7 +69,7 @@ export function HangingEvilEye() {
 
     const moving =
       s.dragging ||
-      Math.abs(s.x) > 0.08 ||
+      Math.abs(s.x - s.restX) > 0.08 ||
       Math.abs(s.y) > 0.08 ||
       Math.abs(s.vx) > 0.25 ||
       Math.abs(s.vy) > 0.25;
@@ -75,7 +77,7 @@ export function HangingEvilEye() {
     if (moving) {
       s.raf = requestAnimationFrame(step);
     } else {
-      s.x = 0;
+      s.x = s.restX;
       s.y = 0;
       s.vx = 0;
       s.vy = 0;
@@ -93,9 +95,93 @@ export function HangingEvilEye() {
     }
   };
 
+  const bindPhoneSensors = () => {
+    const s = state.current;
+    if (s.motionBound || typeof window === 'undefined') return;
+    s.motionBound = true;
+
+    let lastAccX = 0;
+    let lastAccY = 0;
+    let hasLastAcc = false;
+
+    const onMotion = (e: DeviceMotionEvent) => {
+      if (s.dragging) return;
+      const acc = e.acceleration;
+      if (acc && (acc.x !== null || acc.y !== null)) {
+        const ax = acc.x ?? 0;
+        const ay = acc.y ?? 0;
+        if (Math.abs(ax) > 1.2 || Math.abs(ay) > 1.2) {
+          s.vx = Math.max(-260, Math.min(260, s.vx - ax * 16));
+          s.vy = Math.max(-180, Math.min(180, s.vy + ay * 10));
+          kick();
+        }
+        return;
+      }
+      const inc = e.accelerationIncludingGravity;
+      if (!inc || (inc.x === null && inc.y === null)) return;
+      const ix = inc.x ?? 0;
+      const iy = inc.y ?? 0;
+      if (hasLastAcc) {
+        const dx = ix - lastAccX;
+        const dy = iy - lastAccY;
+        if (Math.abs(dx) > 1.4 || Math.abs(dy) > 1.4) {
+          s.vx = Math.max(-260, Math.min(260, s.vx - dx * 14));
+          s.vy = Math.max(-180, Math.min(180, s.vy + dy * 8));
+          kick();
+        }
+      }
+      lastAccX = ix;
+      lastAccY = iy;
+      hasLastAcc = true;
+    };
+
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (s.dragging || e.gamma === null) return;
+      const tiltedX = Math.max(-28, Math.min(28, (e.gamma / 45) * 28));
+      if (Math.abs(tiltedX - s.restX) > 0.6) {
+        s.restX = tiltedX;
+        kick();
+      }
+    };
+
+    window.addEventListener('devicemotion', onMotion, { passive: true });
+    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+  };
+
+  const requestPhoneMotionPermission = async () => {
+    if (state.current.motionBound || typeof window === 'undefined') return;
+    try {
+      const dm = window.DeviceMotionEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (dm && typeof dm.requestPermission === 'function') {
+        const res = await dm.requestPermission();
+        if (res === 'granted') bindPhoneSensors();
+        return;
+      }
+      bindPhoneSensors();
+    } catch {
+      // Ignore permission errors on unsupported browsers
+    }
+  };
+
   useEffect(() => {
     paint();
+    const dm =
+      typeof window !== 'undefined'
+        ? (window.DeviceMotionEvent as unknown as {
+            requestPermission?: () => Promise<string>;
+          })
+        : undefined;
+    if (dm && typeof dm.requestPermission !== 'function') {
+      bindPhoneSensors();
+    }
+    const onFirstTouch = () => {
+      void requestPhoneMotionPermission();
+    };
+    window.addEventListener('touchstart', onFirstTouch, { once: true, passive: true });
     return () => {
+      window.removeEventListener('touchstart', onFirstTouch);
       if (state.current.raf) cancelAnimationFrame(state.current.raf);
     };
   }, []);
@@ -148,6 +234,7 @@ export function HangingEvilEye() {
         aria-label="Hanging Evil Eye charm"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
+          void requestPhoneMotionPermission();
           const s = state.current;
           s.dragging = true;
           s.pointerId = e.pointerId;
