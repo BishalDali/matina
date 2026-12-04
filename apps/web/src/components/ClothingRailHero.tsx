@@ -95,7 +95,7 @@ const HOOK_TOP = 4;
 const RAIL_R = 4.6;
 const REST = -70;
 const PERSPECTIVE = 1100;
-const GAP = 0.12;
+const GAP = 0.055;
 const MAX_H = 400;
 const MIN_WIDE_H = 200;
 const CAROUSEL_H = 340;
@@ -714,7 +714,7 @@ export function ClothingRailHero({
   const returnFocus = React.useRef(null as number | null);
   const pendingOpen = React.useRef(-1);
   const pointer = React.useRef({ id: -1, index: -1, x: 0, y: 0, t: 0, moved: false, kind: "", swipe: 0, lastX: 0, lastT: 0, v: 0 });
-  const sideWidths = React.useMemo(() => items.map((item) => (item.image ? (item.sideImage ? 0.56 : 0.5) : SIDE[item.kind ?? "tee"].width)), [items]);
+  const sideWidths = React.useMemo(() => items.map((item) => (item.image ? (item.sideImage ? 0.52 : 0.46) : SIDE[item.kind ?? "tee"].width)), [items]);
   const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths });
   live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths };
 
@@ -842,7 +842,7 @@ export function ClothingRailHero({
         for (let i = 0; i < n - 1; i++) {
           const a = s.x[i] ?? 0;
           const b = s.x[i + 1] ?? 0;
-          const minGap = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.05;
+          const minGap = (footprint(h, s.turn[i] ?? REST, live.current.sideWidths[i]) + footprint(h, s.turn[i + 1] ?? REST, live.current.sideWidths[i + 1])) / 2 + h * 0.025;
           const overlap = minGap - (b - a);
           if (overlap <= 0) continue;
           if (i === s.drag) s.x[i + 1] = b + overlap;
