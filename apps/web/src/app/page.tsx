@@ -158,7 +158,7 @@ export default async function HomePage() {
 
           case 'categories':
             return (
-              <section key={section.id} className="border-t border-cream bg-ivory/85 py-16">
+              <section key={section.id} className="border-t border-cream py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="mb-8 flex items-end justify-between">
                   <div>
@@ -241,7 +241,7 @@ export default async function HomePage() {
 
           case 'featured_products':
             return (
-              <section key={section.id} className="bg-ivory/85 py-16">
+              <section key={section.id} className="py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="mb-8 flex items-end justify-between">
                   <div>
@@ -296,7 +296,7 @@ export default async function HomePage() {
 
           case 'brand_story':
             return (
-              <section key={section.id} className="border-t border-cream bg-[#F5EFE4]/90 py-16">
+              <section key={section.id} className="border-t border-cream py-16">
                 <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
                 <p className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">
                   {section.subtitle || 'Heritage'}
