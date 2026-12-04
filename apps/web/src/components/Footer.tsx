@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export function Footer() {
   return (
-    <footer className="border-t border-cream bg-stone/30 text-charcoal">
+    <footer className="border-t border-charcoal/15 bg-charcoal/[0.09] text-charcoal">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
           <h3 className="font-serif text-2xl font-semibold tracking-[0.2em]">MATINA</h3>

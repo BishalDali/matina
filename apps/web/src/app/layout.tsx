@@ -35,9 +35,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <img
             src="/images/temples-bg.jpg"
             alt=""
-            className="h-full w-full object-cover object-right-bottom opacity-90 mix-blend-multiply"
+            className="h-full w-full object-cover object-right-bottom opacity-95 contrast-110 mix-blend-multiply"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-transparent via-ivory/15 to-ivory/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-transparent via-transparent to-ivory/35" />
         </div>
         <CustomerAuthProvider>
           <CartProvider>

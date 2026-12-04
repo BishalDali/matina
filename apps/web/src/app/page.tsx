@@ -196,7 +196,7 @@ export default async function HomePage() {
 
           case 'collections':
             return (
-              <section key={section.id} className="border-t border-cream bg-stone/20 py-16">
+              <section key={section.id} className="border-y border-charcoal/10 bg-charcoal/[0.06] py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                   <div className="mb-8">
                     <h2 className="font-serif text-3xl font-medium text-charcoal sm:text-4xl">
@@ -314,7 +314,7 @@ export default async function HomePage() {
 
           case 'instagram':
             return (
-              <section key={section.id} className="border-t border-cream bg-stone/15 py-16">
+              <section key={section.id} className="border-t border-charcoal/10 bg-charcoal/[0.045] py-16">
                 <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                   <div className="mb-8 flex flex-col items-center text-center">
                     <h2 className="font-serif text-3xl font-medium text-charcoal">
