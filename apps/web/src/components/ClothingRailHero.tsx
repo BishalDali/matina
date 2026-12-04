@@ -728,7 +728,7 @@ export function ClothingRailHero({
   const [lifted, setLifted] = React.useState(null as number | null);
   const returnFocus = React.useRef(null as number | null);
   const pendingOpen = React.useRef(-1);
-  const pointer = React.useRef({ id: -1, index: -1, x: 0, y: 0, t: 0, moved: false, kind: "", swipe: 0, lastX: 0, lastT: 0, v: 0 });
+  const pointer = React.useRef({ id: -1, index: -1, x: 0, y: 0, startX: 0, t: 0, moved: false, kind: "", swipe: 0, lastX: 0, lastT: 0, v: 0 });
   const sideWidths = React.useMemo(() => items.map((item) => (item.image ? (item.sideImage ? 0.52 : 0.46) : SIDE[item.kind ?? "tee"].width)), [items]);
   const live = React.useRef({ active: null as number | null, size, reduced, count, openIndex: null as number | null, carouselIndex: 0, sideWidths });
   live.current = { ...live.current, active, size, reduced, count, openIndex, sideWidths };
@@ -1106,7 +1106,7 @@ export function ClothingRailHero({
     const hit = nearest(event.clientX, event.clientY);
     const now = performance.now();
     pendingOpen.current = -1;
-    pointer.current = { id: event.pointerId, index: hit ?? -1, x: event.clientX, y: event.clientY, t: now, moved: false, kind: event.pointerType, swipe: 0, lastX: event.clientX, lastT: now, v: 0 };
+    pointer.current = { id: event.pointerId, index: hit ?? -1, x: event.clientX, y: event.clientY, startX: hit !== null ? (sim.current.x[hit] ?? 0) : 0, t: now, moved: false, kind: event.pointerType, swipe: 0, lastX: event.clientX, lastT: now, v: 0 };
   };
 
   const finishPointer = (event: React.PointerEvent, cancelled: boolean) => {
@@ -1148,6 +1148,11 @@ export function ClothingRailHero({
             { duration: 340, easing: "cubic-bezier(.22,.85,.3,1)" }
           );
         }
+        s.x[dragIdx] = p.startX;
+        s.vx[dragIdx] = 0;
+        s.tx[dragIdx] = p.startX;
+        s.coasting = false;
+        s.free = 0;
         s.y[dragIdx] = 0;
         s.vy[dragIdx] = 0;
         s.scale[dragIdx] = 1;
