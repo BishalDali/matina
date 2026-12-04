@@ -1136,16 +1136,19 @@ export function ClothingRailHero({
         if (slotEl && bRect && !live.current.reduced) {
           const sRect = slotEl.getBoundingClientRect();
           const flyX = bRect.left + bRect.width / 2 - (sRect.left + sRect.width / 2);
-          const flyY = bRect.top + bRect.height / 2 - (sRect.top + sRect.height / 2);
+          const flyY = bRect.top + bRect.height * 0.28 - (sRect.top + sRect.height / 2);
           const curX = (s.x[dragIdx] ?? 0) - (live.current.size.h * ASPECT) / 2;
           const curY = s.y[dragIdx] ?? 0;
           const curScale = s.scale[dragIdx] ?? 0.62;
           slotEl.animate(
             [
-              { transform: `translate3d(${curX}px, ${curY}px, 0) scale(${curScale})`, opacity: 1 },
-              { transform: `translate3d(${curX + flyX}px, ${curY + flyY}px, 0) scale(0.16)`, opacity: 0 },
+              { transform: `translate3d(${curX}px, ${curY}px, 0) scale(${curScale}) rotate(0deg)`, opacity: 1 },
+              { transform: `translate3d(${curX + flyX * 0.6}px, ${curY + flyY * 0.55 - 24}px, 0) scale(${curScale * 0.72}) rotate(-6deg)`, opacity: 0.95, offset: 0.5 },
+              { transform: `translate3d(${curX + flyX}px, ${curY + flyY}px, 0) scale(0.22) rotate(-10deg)`, opacity: 0, offset: 0.85 },
+              { transform: `translate3d(${p.startX - (live.current.size.h * ASPECT) / 2}px, 0px, 0) scale(0.95)`, opacity: 0, offset: 0.9 },
+              { transform: `translate3d(${p.startX - (live.current.size.h * ASPECT) / 2}px, 0px, 0) scale(1)`, opacity: 1 },
             ],
-            { duration: 340, easing: "cubic-bezier(.22,.85,.3,1)" }
+            { duration: 620, easing: "cubic-bezier(.22,.85,.3,1)" }
           );
         }
         s.x[dragIdx] = p.startX;

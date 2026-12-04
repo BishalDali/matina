@@ -240,6 +240,17 @@ export function MatinaRailHero({
   const handleDropToBasket = useCallback(
     (item: RailGarment) => {
       void addEntryToRailBasket(item.id);
+      if (basketRef.current) {
+        basketRef.current.animate(
+          [
+            { transform: 'scale(1)' },
+            { transform: 'scale(1.14, 0.84) translateY(5px)', offset: 0.3 },
+            { transform: 'scale(0.95, 1.07) translateY(-4px)', offset: 0.65 },
+            { transform: 'scale(1)' },
+          ],
+          { duration: 480, easing: 'cubic-bezier(.22,.85,.3,1)' }
+        );
+      }
     },
     [addEntryToRailBasket]
   );
@@ -818,7 +829,7 @@ export function MatinaRailHero({
         >
           {/* Item count badge */}
           <span
-            className={`absolute right-1 top-1 z-10 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold shadow transition-transform ${
+            className={`absolute right-1.5 top-1.5 z-30 flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-bold shadow-md transition-transform ${
               justDropped ? 'scale-125' : 'scale-100'
             } ${
               basketItems.length > 0
@@ -829,110 +840,161 @@ export function MatinaRailHero({
             {basketItems.length}
           </span>
 
-          {/* Realistic Woven Boutique Basket SVG */}
-          <svg
-            viewBox="0 0 96 76"
-            className="h-14 w-20 drop-shadow-md"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="basket-body-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#E4D4BE" />
-                <stop offset="55%" stopColor="#CEB89B" />
-                <stop offset="100%" stopColor="#B39876" />
-              </linearGradient>
-              <linearGradient id="basket-rim-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#B37D4E" />
-                <stop offset="100%" stopColor="#7C502B" />
-              </linearGradient>
-            </defs>
-
-            {/* Floor shadow */}
-            <ellipse cx="48" cy="70" rx="31" ry="4" fill="rgb(28 25 23 / 0.18)" />
-
-            {/* Handle */}
-            <g
-              className="origin-[48px_28px] transition-transform duration-300"
-              style={{
-                transform: dragState.overBasket
-                  ? 'translateY(-4px) scaleY(1.08)'
-                  : 'none',
-              }}
+          {/* Realistic Woven Boutique Basket with Visible Garments Inside */}
+          <div className="relative h-24 w-32 select-none sm:h-28 sm:w-36">
+            {/* Back rim & interior cavity */}
+            <svg
+              viewBox="0 0 140 108"
+              className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-md"
+              aria-hidden="true"
             >
+              <defs>
+                <linearGradient id="basket-body-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#EADBC6" />
+                  <stop offset="50%" stopColor="#D1BA9B" />
+                  <stop offset="100%" stopColor="#B0936E" />
+                </linearGradient>
+                <linearGradient id="basket-rim-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#B8814E" />
+                  <stop offset="100%" stopColor="#754924" />
+                </linearGradient>
+                <linearGradient id="basket-inner-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#5C4835" />
+                  <stop offset="100%" stopColor="#8B7156" />
+                </linearGradient>
+              </defs>
+
+              {/* Soft floor shadow */}
+              <ellipse cx="70" cy="100" rx="46" ry="5.5" fill="rgb(28 25 23 / 0.2)" />
+
+              {/* Carry handle */}
+              <g
+                className="origin-[70px_38px] transition-transform duration-300"
+                style={{
+                  transform: dragState.overBasket
+                    ? 'translateY(-5px) scaleY(1.07)'
+                    : 'none',
+                }}
+              >
+                <path
+                  d="M34 38 C36 8, 104 8, 106 38"
+                  fill="none"
+                  stroke="#3A3028"
+                  strokeWidth="4.6"
+                  strokeLinecap="round"
+                />
+                <rect
+                  x="53"
+                  y="7.5"
+                  width="34"
+                  height="8"
+                  rx="4"
+                  fill="#8B5A2B"
+                  stroke="#4D2F14"
+                  strokeWidth="1"
+                />
+                <line
+                  x1="57"
+                  y1="10"
+                  x2="83"
+                  y2="10"
+                  stroke="#D9B68C"
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                />
+              </g>
+
+              {/* Open interior cavity */}
+              <ellipse cx="70" cy="38" rx="49" ry="10" fill="url(#basket-inner-grad)" />
+            </svg>
+
+            {/* Garments peeking out from inside the basket */}
+            {basketItems.length > 0 && (
+              <div className="pointer-events-none absolute inset-x-4 top-[14%] z-10 flex h-[40%] items-end justify-center overflow-hidden">
+                {basketItems.slice(-3).map((entry, idx) => {
+                  const img = entry.product?.imageUrl || entry.custom?.imageUrl;
+                  if (!img) return null;
+                  const tilts = ['-10deg', '4deg', '11deg'];
+                  const offsets = ['-12px', '0px', '12px'];
+                  return (
+                    <img
+                      key={entry.id}
+                      src={img}
+                      alt=""
+                      style={{
+                        transform: `translateX(${offsets[idx] || '0px'}) rotate(${tilts[idx] || '0deg'})`,
+                      }}
+                      className="h-12 w-10 object-contain drop-shadow-sm transition-all duration-300 sm:h-14 sm:w-12"
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Front basket wall & woven texture (sits in front of tucked garments) */}
+            <svg
+              viewBox="0 0 140 108"
+              className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+              aria-hidden="true"
+            >
+              {/* Front body */}
               <path
-                d="M24 28 C25 7, 71 7, 72 28"
+                d="M19 38 C38 46, 102 46, 121 38 L106 89 C104.8 93 101.2 95.5 97 95.5 L43 95.5 C38.8 95.5 35.2 93 34 89 Z"
+                fill="url(#basket-body-grad)"
+                stroke="#4A3E35"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+
+              {/* Woven horizontal bands */}
+              <path
+                d="M23 51 C44 57, 96 57, 117 51 M26.5 64 C47 69, 93 69, 113.5 64 M30 77 C50 81, 90 81, 110 77"
                 fill="none"
-                stroke="#3A332E"
-                strokeWidth="3.6"
+                stroke="#6F5B48"
+                strokeWidth="1.5"
+                strokeOpacity="0.52"
+              />
+              {/* Woven vertical ribs */}
+              <path
+                d="M36 42 L41 94 M52 44 L54.5 94 M70 45 L70 94 M88 44 L85.5 94 M104 42 L99 94"
+                fill="none"
+                stroke="#6F5B48"
+                strokeWidth="1.5"
+                strokeOpacity="0.52"
+              />
+
+              {/* Front curved rim */}
+              <path
+                d="M16 37 C38 46.5, 102 46.5, 124 37"
+                fill="none"
+                stroke="url(#basket-rim-grad)"
+                strokeWidth="7.5"
                 strokeLinecap="round"
               />
-              <rect
-                x="37"
-                y="7.5"
-                width="22"
-                height="6"
-                rx="3"
-                fill="#8B5A2B"
-                stroke="#4D2F14"
-                strokeWidth="0.9"
+              <path
+                d="M18 35.8 C40 45, 100 45, 122 35.8"
+                fill="none"
+                stroke="white"
+                strokeOpacity="0.28"
+                strokeWidth="1.1"
+                strokeLinecap="round"
               />
-            </g>
 
-            {/* Open interior shadow */}
-            <ellipse cx="48" cy="28" rx="32" ry="6" fill="#6F5943" />
+              {/* Brass rivets */}
+              <circle cx="34" cy="39" r="2.2" fill="#D4AF37" stroke="#5C4510" strokeWidth="0.6" />
+              <circle cx="106" cy="39" r="2.2" fill="#D4AF37" stroke="#5C4510" strokeWidth="0.6" />
+            </svg>
+          </div>
 
-            {/* Basket body */}
-            <path
-              d="M14 28 L82 28 L72 62 C71.2 64.8 68.8 66.5 66 66.5 L30 66.5 C27.2 66.5 24.8 64.8 24 62 Z"
-              fill="url(#basket-body-grad)"
-              stroke="#4A3E35"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-
-            {/* Woven lattice */}
-            <path
-              d="M17 37 L79 37 M19.5 46 L76.5 46 M22 55 L74 55"
-              stroke="#6F5B48"
-              strokeWidth="1.3"
-              strokeOpacity="0.5"
-            />
-            <path
-              d="M27 30 L30 65 M37 30 L38.5 65 M48 30 L48 65 M59 30 L57.5 65 M69 30 L66 65"
-              stroke="#6F5B48"
-              strokeWidth="1.3"
-              strokeOpacity="0.5"
-            />
-
-            {/* Top rim */}
-            <rect
-              x="11"
-              y="24.5"
-              width="74"
-              height="6.5"
-              rx="3.25"
-              fill="url(#basket-rim-grad)"
-              stroke="#4A3E35"
-              strokeWidth="1.3"
-            />
-            <line
-              x1="15"
-              y1="26.3"
-              x2="81"
-              y2="26.3"
-              stroke="white"
-              strokeOpacity="0.32"
-              strokeWidth="1"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          <span className="mt-0.5 rounded-full bg-ivory/85 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-charcoal shadow-sm backdrop-blur-sm">
+          <span className="mt-0.5 rounded-full bg-ivory/90 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-charcoal shadow-sm backdrop-blur-sm">
             {dragState.overBasket
               ? 'Drop Here'
               : dragState.active
               ? 'Drop in Basket'
-              : 'Basket'}
+              : basketItems.length > 0
+              ? `Basket (${basketItems.length})`
+              : 'Rail Basket'}
           </span>
         </button>
       </div>
