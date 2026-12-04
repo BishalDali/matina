@@ -33,6 +33,7 @@ export default function TrackOrderPage() {
   const [orderNumber, setOrderNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [result, setResult] = useState<TrackedOrder | null>(null);
+  const [showTrackingIframe, setShowTrackingIframe] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -41,6 +42,7 @@ export default function TrackOrderPage() {
     setLoading(true);
     setError('');
     setResult(null);
+    setShowTrackingIframe(false);
     try {
       const data = await apiFetch<TrackedOrder>('/orders/track', {
         method: 'POST',
@@ -141,27 +143,38 @@ export default function TrackOrderPage() {
 
           {result.trackingUrl && (
             <div className="border-t border-cream pt-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">
-                  Live Pathao Delivery Tracking
+                  Pathao Delivery Tracking
                 </h2>
-                <a
-                  href={result.trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-semibold uppercase tracking-wider text-terracotta hover:underline"
-                >
-                  Open in Pathao &nearr;
-                </a>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowTrackingIframe((prev) => !prev)}
+                    className="border border-terracotta px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-terracotta transition-colors hover:bg-terracotta hover:text-ivory"
+                  >
+                    {showTrackingIframe ? 'Hide Live Tracking' : 'Show Live Tracking'}
+                  </button>
+                  <a
+                    href={result.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold uppercase tracking-wider text-charcoal/70 hover:text-terracotta hover:underline"
+                  >
+                    Open in Pathao &nearr;
+                  </a>
+                </div>
               </div>
-              <div className="overflow-hidden border border-cream bg-white">
-                <iframe
-                  src={result.trackingUrl}
-                  title="Pathao Delivery Tracking"
-                  className="h-[580px] w-full border-0"
-                  loading="lazy"
-                />
-              </div>
+              {showTrackingIframe && (
+                <div className="mt-3 overflow-hidden border border-cream bg-white">
+                  <iframe
+                    src={result.trackingUrl}
+                    title="Pathao Delivery Tracking"
+                    className="h-[580px] w-full border-0"
+                    loading="lazy"
+                  />
+                </div>
+              )}
             </div>
           )}
 
