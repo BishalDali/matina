@@ -128,10 +128,21 @@ adminOperationsRouter.delete(
         if (!['cancelled', 'returned'].includes(order.status)) {
           for (const item of order.items) {
             if (!item.variantId) continue;
-            await tx.inventory.update({
-              where: { variantId: item.variantId },
-              data: { availableQty: { increment: item.quantity } },
+            const variant = await tx.productVariant.findUnique({
+              where: { id: item.variantId },
+              select: { blankStockId: true },
             });
+            if (variant?.blankStockId) {
+              await tx.blankStock.update({
+                where: { id: variant.blankStockId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+            } else {
+              await tx.inventory.updateMany({
+                where: { variantId: item.variantId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+            }
           }
         }
         await tx.order.delete({ where: { id: order.id } });
@@ -163,20 +174,41 @@ adminOperationsRouter.patch(
         if (isRestockTransition) {
           for (const item of order.items) {
             if (!item.variantId) continue;
-            await tx.inventory.update({
-              where: { variantId: item.variantId },
-              data: { availableQty: { increment: item.quantity } },
+            const variant = await tx.productVariant.findUnique({
+              where: { id: item.variantId },
+              select: { blankStockId: true },
             });
-            await tx.inventoryMovement.create({
-              data: {
-                variantId: item.variantId,
-                delta: item.quantity,
-                reason: status === 'cancelled' ? 'order_cancelled' : 'delivery_failed',
-                note: `Order ${order.orderNumber}: ${note || status}`,
-                orderId: order.id,
-                adminUserId: req.admin?.sub,
-              },
-            });
+            if (variant?.blankStockId) {
+              await tx.blankStock.update({
+                where: { id: variant.blankStockId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+              await tx.blankStockMovement.create({
+                data: {
+                  blankStockId: variant.blankStockId,
+                  delta: item.quantity,
+                  reason: status === 'cancelled' ? 'order_cancelled' : 'delivery_failed',
+                  note: `Order ${order.orderNumber}: ${note || status}`,
+                  orderId: order.id,
+                  adminUserId: req.admin?.sub,
+                },
+              });
+            } else {
+              await tx.inventory.updateMany({
+                where: { variantId: item.variantId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+              await tx.inventoryMovement.create({
+                data: {
+                  variantId: item.variantId,
+                  delta: item.quantity,
+                  reason: status === 'cancelled' ? 'order_cancelled' : 'delivery_failed',
+                  note: `Order ${order.orderNumber}: ${note || status}`,
+                  orderId: order.id,
+                  adminUserId: req.admin?.sub,
+                },
+              });
+            }
           }
         }
 
@@ -234,10 +266,21 @@ adminOperationsRouter.delete(
         if (!['cancelled', 'returned'].includes(order.status)) {
           for (const item of order.items) {
             if (!item.variantId) continue;
-            await tx.inventory.update({
-              where: { variantId: item.variantId },
-              data: { availableQty: { increment: item.quantity } },
+            const variant = await tx.productVariant.findUnique({
+              where: { id: item.variantId },
+              select: { blankStockId: true },
             });
+            if (variant?.blankStockId) {
+              await tx.blankStock.update({
+                where: { id: variant.blankStockId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+            } else {
+              await tx.inventory.updateMany({
+                where: { variantId: item.variantId },
+                data: { availableQty: { increment: item.quantity } },
+              });
+            }
           }
         }
         await tx.order.delete({ where: { id: order.id } });

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { resolveProductPrice } from '../lib/pricing';
+import { resolveVariantStock } from '../lib/blank-stock';
 
 export const storefrontRouter = Router();
 
@@ -27,13 +28,14 @@ function formatProductCard(product: {
     size: string;
     priceOverrideNpr: number | null;
     isActive: boolean;
+    blankStock?: { availableQty: number; lowStockThreshold: number; isActive?: boolean } | null;
     inventory: { availableQty: number; lowStockThreshold: number } | null;
   }>;
 }) {
   const pricing = resolveProductPrice(product.basePriceNpr, null, product.offers);
   const activeVariants = product.variants.filter((v) => v.isActive);
   const totalStock = activeVariants.reduce(
-    (sum, v) => sum + (v.inventory?.availableQty ?? 0),
+    (sum, v) => sum + resolveVariantStock(v).availableQty,
     0
   );
   const coloursMap = new Map<string, string>();
@@ -152,7 +154,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
           category: { select: { id: true, name: true, slug: true } },
           images: { orderBy: { displayOrder: 'asc' }, take: 4 },
           offers: true,
-          variants: { include: { inventory: true } },
+          variants: { include: { blankStock: true, inventory: true } },
         },
       }),
       prisma.instagramPost.findMany({
@@ -175,7 +177,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
               category: { select: { id: true, name: true, slug: true } },
               images: { orderBy: { displayOrder: 'asc' }, take: 4 },
               offers: true,
-              variants: { include: { inventory: true } },
+              variants: { include: { blankStock: true, inventory: true } },
             },
           });
 
@@ -237,7 +239,14 @@ storefrontRouter.get('/products', async (req, res, next) => {
           isActive: true,
           ...(size ? { size } : {}),
           ...(colour ? { colourName: { equals: colour, mode: 'insensitive' } } : {}),
-          ...(inStock === 'true' ? { inventory: { availableQty: { gt: 0 } } } : {}),
+          ...(inStock === 'true'
+            ? {
+                OR: [
+                  { blankStock: { availableQty: { gt: 0 }, isActive: true } },
+                  { blankStockId: null, inventory: { availableQty: { gt: 0 } } },
+                ],
+              }
+            : {}),
         },
       };
     }
@@ -254,7 +263,7 @@ storefrontRouter.get('/products', async (req, res, next) => {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
-        variants: { include: { inventory: true } },
+        variants: { include: { blankStock: true, inventory: true } },
       },
     });
 
@@ -337,7 +346,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         offers: true,
         variants: {
           where: { isActive: true },
-          include: { inventory: true },
+          include: { blankStock: true, inventory: true },
           orderBy: [{ colourName: 'asc' }, { size: 'asc' }],
         },
       },
@@ -350,8 +359,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
     const basePricing = resolveProductPrice(product.basePriceNpr, null, product.offers);
 
     const variants = product.variants.map((v) => {
-      const qty = v.inventory?.availableQty ?? 0;
-      const threshold = v.inventory?.lowStockThreshold ?? 5;
+      const { availableQty: qty, lowStockThreshold: threshold } = resolveVariantStock(v);
       const stockState =
         qty <= 0 ? 'out_of_stock' : qty <= threshold ? 'low_stock' : 'in_stock';
       const pricing = resolveProductPrice(
@@ -384,7 +392,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
-        variants: { include: { inventory: true } },
+        variants: { include: { blankStock: true, inventory: true } },
       },
     });
 

@@ -101,7 +101,8 @@ model Category {
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
-  products Product[]
+  products    Product[]
+  blankStocks BlankStock[]
 
   @@index([isPublished, displayOrder])
   @@map("categories")
@@ -186,15 +187,17 @@ model ProductImage {
 }
 
 model ProductVariant {
-  id               String  @id @default(cuid())
-  productId        String  @map("product_id")
-  product          Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  colourName       String  @map("colour_name")
-  colourHex        String  @default("#1C1917") @map("colour_hex")
+  id               String      @id @default(cuid())
+  productId        String      @map("product_id")
+  product          Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  blankStockId     String?     @map("blank_stock_id")
+  blankStock       BlankStock? @relation(fields: [blankStockId], references: [id], onDelete: SetNull)
+  colourName       String      @map("colour_name")
+  colourHex        String      @default("#1C1917") @map("colour_hex")
   size             String
-  sku              String  @unique
-  priceOverrideNpr Int?    @map("price_override_npr")
-  isActive         Boolean @default(true) @map("is_active")
+  sku              String      @unique
+  priceOverrideNpr Int?        @map("price_override_npr")
+  isActive         Boolean     @default(true) @map("is_active")
 
   inventory  Inventory?
   movements  InventoryMovement[]
@@ -204,7 +207,45 @@ model ProductVariant {
 
   @@unique([productId, colourName, size])
   @@index([productId, isActive])
+  @@index([blankStockId])
   @@map("product_variants")
+}
+
+model BlankStock {
+  id                String   @id @default(cuid())
+  categoryId        String   @map("category_id")
+  category          Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  colourName        String   @map("colour_name")
+  colourHex         String   @default("#1C1917") @map("colour_hex")
+  size              String
+  availableQty      Int      @default(0) @map("available_qty")
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  isActive          Boolean  @default(true) @map("is_active")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  variants  ProductVariant[]
+  movements BlankStockMovement[]
+
+  @@unique([categoryId, colourName, size])
+  @@index([categoryId, isActive])
+  @@map("blank_stock")
+}
+
+model BlankStockMovement {
+  id           String          @id @default(cuid())
+  blankStockId String          @map("blank_stock_id")
+  blankStock   BlankStock      @relation(fields: [blankStockId], references: [id], onDelete: Cascade)
+  delta        Int
+  reason       InventoryReason
+  note         String?
+  orderId      String?         @map("order_id")
+  order        Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  adminUserId  String?         @map("admin_user_id")
+  adminUser    AdminUser?      @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  @@index([blankStockId, createdAt])
+  @@map("blank_stock_movements")
 }
 
 model Inventory {
@@ -435,9 +476,10 @@ model Order {
   createdAt      DateTime    @default(now()) @map("created_at")
   updatedAt      DateTime    @updatedAt @map("updated_at")
 
-  items     OrderItem[]
-  history   OrderStatusHistory[]
-  movements InventoryMovement[]
+  items               OrderItem[]
+  history             OrderStatusHistory[]
+  movements           InventoryMovement[]
+  blankStockMovements BlankStockMovement[]
 
   @@index([orderNumber, phone])
   @@index([status, createdAt])
@@ -488,8 +530,9 @@ model AdminUser {
   lastLoginAt DateTime? @map("last_login_at")
   createdAt   DateTime  @default(now()) @map("created_at")
 
-  statusChanges      OrderStatusHistory[]
-  inventoryMovements InventoryMovement[]
+  statusChanges       OrderStatusHistory[]
+  inventoryMovements  InventoryMovement[]
+  blankStockMovements BlankStockMovement[]
 
   @@map("admin_users")
 }

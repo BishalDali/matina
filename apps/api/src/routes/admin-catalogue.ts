@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
+import {
+  syncCategoryVariantsForBlankStock,
+  syncProductVariantsFromBlankStock,
+} from '../lib/blank-stock';
 
 export const adminCatalogueRouter = Router();
 adminCatalogueRouter.use(requireAdminAuth);
@@ -60,17 +64,25 @@ adminCatalogueRouter.get(
           take: 5,
           select: { id: true, name: true, slug: true, salesCount: true, basePriceNpr: true },
         }),
-        prisma.inventory.findMany({
+        prisma.blankStock.findMany({
+          where: { isActive: true },
           include: {
-            variant: {
-              include: { product: { select: { name: true, slug: true } } },
-            },
+            category: { select: { name: true, slug: true } },
           },
         }),
       ]);
 
-      const outOfStock = inventoryRows.filter((r) => r.availableQty <= 0);
-      const lowStock = inventoryRows.filter(
+      const shapedRows = inventoryRows.map((r) => ({
+        ...r,
+        variant: {
+          sku: `${r.category.name} • ${r.colourName} / ${r.size}`,
+          colourName: r.colourName,
+          size: r.size,
+          product: { name: r.category.name, slug: r.category.slug },
+        },
+      }));
+      const outOfStock = shapedRows.filter((r) => r.availableQty <= 0);
+      const lowStock = shapedRows.filter(
         (r) => r.availableQty > 0 && r.availableQty <= r.lowStockThreshold
       );
 
@@ -230,7 +242,10 @@ adminCatalogueRouter.get(
           category: { select: { id: true, name: true } },
           collections: { include: { collection: { select: { id: true, name: true } } } },
           images: { orderBy: { displayOrder: 'asc' } },
-          variants: { include: { inventory: true } },
+          variants: {
+            where: { isActive: true },
+            include: { blankStock: true, inventory: true },
+          },
           offers: true,
         },
       });
@@ -268,27 +283,30 @@ adminCatalogueRouter.post(
           },
         });
 
+        await syncProductVariantsFromBlankStock(tx, product);
+
         for (const v of variants) {
           const { initialQty = 0, lowStockThreshold = 5, ...variantData } = v;
-          const variant = await tx.productVariant.create({
-            data: { ...variantData, productId: product.id },
-          });
-          await tx.inventory.create({
-            data: {
-              variantId: variant.id,
+          const blank = await tx.blankStock.upsert({
+            where: {
+              categoryId_colourName_size: {
+                categoryId: product.categoryId,
+                colourName: variantData.colourName,
+                size: variantData.size,
+              },
+            },
+            create: {
+              categoryId: product.categoryId,
+              colourName: variantData.colourName,
+              colourHex: variantData.colourHex || '#1C1917',
+              size: variantData.size,
               availableQty: initialQty,
               lowStockThreshold,
+              isActive: true,
             },
+            update: {},
           });
-          await tx.inventoryMovement.create({
-            data: {
-              variantId: variant.id,
-              delta: initialQty,
-              reason: 'opening_stock',
-              note: 'Product created',
-              adminUserId: req.admin?.sub,
-            },
-          });
+          await syncCategoryVariantsForBlankStock(tx, blank);
         }
 
         return product;
@@ -348,10 +366,12 @@ adminCatalogueRouter.patch(
             });
           }
         }
-        return tx.product.update({
+        const nextProduct = await tx.product.update({
           where: { id: req.params.id },
           data: productData,
         });
+        await syncProductVariantsFromBlankStock(tx, nextProduct);
+        return nextProduct;
       });
       res.json(updated);
     } catch (err) {
@@ -431,22 +451,28 @@ adminCatalogueRouter.post(
   }
 );
 
-// Inventory & Stock Management
+// Shared Blank Stock & Inventory Management (Category + Colour + Size)
 adminCatalogueRouter.get(
   '/inventory',
   requirePermission('inventory:read'),
   async (req, res, next) => {
     try {
       const filter = req.query.filter as string | undefined;
-      const rows = await prisma.inventory.findMany({
-        include: {
-          variant: {
-            include: {
-              product: { select: { id: true, name: true, slug: true, status: true } },
-            },
-          },
+      const categoryId = req.query.categoryId as string | undefined;
+      const rows = await prisma.blankStock.findMany({
+        where: {
+          isActive: true,
+          ...(categoryId ? { categoryId } : {}),
         },
-        orderBy: { availableQty: 'asc' },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          _count: { select: { variants: true } },
+        },
+        orderBy: [
+          { category: { name: 'asc' } },
+          { colourName: 'asc' },
+          { size: 'asc' },
+        ],
       });
 
       const filtered =
@@ -464,40 +490,174 @@ adminCatalogueRouter.get(
 );
 
 adminCatalogueRouter.post(
+  '/inventory',
+  requirePermission('inventory:write'),
+  async (req, res, next) => {
+    try {
+      const {
+        categoryId,
+        colourName,
+        colourHex = '#1C1917',
+        size,
+        availableQty = 0,
+        lowStockThreshold = 5,
+      } = req.body as {
+        categoryId: string;
+        colourName: string;
+        colourHex?: string;
+        size: string;
+        availableQty?: number;
+        lowStockThreshold?: number;
+      };
+
+      const cleanColour = colourName?.trim();
+      const cleanSize = size?.trim().toUpperCase();
+      if (!categoryId || !cleanColour || !cleanSize) {
+        return res.status(400).json({ error: 'Category, colour name, and size are required' });
+      }
+      if (availableQty < 0) {
+        return res.status(400).json({ error: 'Quantity cannot be negative' });
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const existing = await tx.blankStock.findUnique({
+          where: {
+            categoryId_colourName_size: {
+              categoryId,
+              colourName: cleanColour,
+              size: cleanSize,
+            },
+          },
+        });
+
+        const blank = existing
+          ? await tx.blankStock.update({
+              where: { id: existing.id },
+              data: {
+                colourHex,
+                availableQty: existing.isActive ? existing.availableQty + availableQty : availableQty,
+                lowStockThreshold,
+                isActive: true,
+              },
+              include: { category: { select: { id: true, name: true, slug: true } } },
+            })
+          : await tx.blankStock.create({
+              data: {
+                categoryId,
+                colourName: cleanColour,
+                colourHex,
+                size: cleanSize,
+                availableQty,
+                lowStockThreshold,
+                isActive: true,
+              },
+              include: { category: { select: { id: true, name: true, slug: true } } },
+            });
+
+        if (availableQty !== 0 || !existing) {
+          await tx.blankStockMovement.create({
+            data: {
+              blankStockId: blank.id,
+              delta: availableQty,
+              reason: existing ? 'restock' : 'opening_stock',
+              note: existing ? 'Added stock to existing blank pool' : 'Blank pool created',
+              adminUserId: req.admin?.sub,
+            },
+          });
+        }
+
+        await syncCategoryVariantsForBlankStock(tx, blank);
+        return blank;
+      });
+
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.post(
   '/inventory/adjust',
   requirePermission('inventory:write'),
   async (req, res, next) => {
     try {
-      const { variantId, delta, reason = 'manual_adjustment', note = '' } = req.body as {
-        variantId: string;
+      const {
+        blankStockId,
+        delta,
+        reason = 'manual_adjustment',
+        note = '',
+        lowStockThreshold,
+      } = req.body as {
+        blankStockId: string;
         delta: number;
         reason?: 'restock' | 'manual_adjustment' | 'opening_stock';
         note?: string;
+        lowStockThreshold?: number;
       };
 
       const result = await prisma.$transaction(async (tx) => {
-        const inv = await tx.inventory.findUniqueOrThrow({ where: { variantId } });
+        const inv = await tx.blankStock.findUniqueOrThrow({ where: { id: blankStockId } });
         const nextQty = inv.availableQty + delta;
         if (nextQty < 0) {
           throw Object.assign(new Error('Stock cannot be negative'), { status: 400 });
         }
-        const updated = await tx.inventory.update({
-          where: { variantId },
-          data: { availableQty: nextQty },
-        });
-        await tx.inventoryMovement.create({
+        const updated = await tx.blankStock.update({
+          where: { id: blankStockId },
           data: {
-            variantId,
-            delta,
-            reason,
-            note,
-            adminUserId: req.admin?.sub,
+            availableQty: nextQty,
+            ...(typeof lowStockThreshold === 'number' ? { lowStockThreshold } : {}),
           },
         });
+        if (delta !== 0) {
+          await tx.blankStockMovement.create({
+            data: {
+              blankStockId,
+              delta,
+              reason,
+              note,
+              adminUserId: req.admin?.sub,
+            },
+          });
+        }
         return updated;
       });
 
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.delete(
+  '/inventory/:id',
+  requirePermission('inventory:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const blank = await tx.blankStock.findUniqueOrThrow({
+          where: { id: req.params.id },
+          include: {
+            variants: {
+              include: { _count: { select: { orderItems: true } } },
+            },
+          },
+        });
+
+        const hasOrderRefs = blank.variants.some((v) => v._count.orderItems > 0);
+        await tx.productVariant.updateMany({
+          where: { blankStockId: blank.id },
+          data: { isActive: false, blankStockId: null },
+        });
+        if (!hasOrderRefs) {
+          await tx.productVariant.deleteMany({
+            where: { id: { in: blank.variants.map((v) => v.id) } },
+          });
+        }
+        await tx.blankStock.delete({ where: { id: blank.id } });
+      });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }
@@ -509,12 +669,12 @@ adminCatalogueRouter.get(
   requirePermission('inventory:read'),
   async (_req, res, next) => {
     try {
-      const movements = await prisma.inventoryMovement.findMany({
+      const movements = await prisma.blankStockMovement.findMany({
         take: 100,
         orderBy: { createdAt: 'desc' },
         include: {
-          variant: {
-            include: { product: { select: { name: true } } },
+          blankStock: {
+            include: { category: { select: { name: true } } },
           },
           adminUser: { select: { name: true, email: true } },
         },
@@ -531,21 +691,23 @@ adminCatalogueRouter.get(
   requirePermission('inventory:read'),
   async (_req, res, next) => {
     try {
-      const rows = await prisma.inventory.findMany({
-        include: { variant: { include: { product: true } } },
+      const rows = await prisma.blankStock.findMany({
+        where: { isActive: true },
+        include: { category: true },
+        orderBy: [{ category: { name: 'asc' } }, { colourName: 'asc' }, { size: 'asc' }],
       });
-      const header = 'SKU,Product,Colour,Size,AvailableQty,LowStockThreshold\n';
+      const header = 'Category,Colour,ColourHex,Size,AvailableQty,LowStockThreshold\n';
       const csv =
         header +
         rows
           .map(
             (r) =>
-              `"${r.variant.sku}","${r.variant.product.name.replace(/"/g, '""')}","${r.variant.colourName}","${r.variant.size}",${r.availableQty},${r.lowStockThreshold}`
+              `"${r.category.name.replace(/"/g, '""')}","${r.colourName}","${r.colourHex}","${r.size}",${r.availableQty},${r.lowStockThreshold}`
           )
           .join('\n');
 
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', 'attachment; filename="matina-inventory.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="matina-blank-inventory.csv"');
       res.send(csv);
     } catch (err) {
       next(err);

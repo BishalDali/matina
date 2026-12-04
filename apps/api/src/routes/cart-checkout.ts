@@ -9,6 +9,7 @@ import {
   isCodEligibleDistrict,
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
+import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
 import {
   calculateDeliveryFee,
@@ -49,6 +50,7 @@ async function buildCartResponse(sessionToken: string) {
         include: {
           variant: {
             include: {
+              blankStock: true,
               inventory: true,
               product: {
                 include: {
@@ -80,7 +82,7 @@ async function buildCartResponse(sessionToken: string) {
       p.offers,
       v.id
     );
-    const availableQty = v.inventory?.availableQty ?? 0;
+    const availableQty = resolveVariantStock(v).availableQty;
     const lineTotalNpr = pricing.effectivePriceNpr * item.quantity;
 
     subtotalNpr += lineTotalNpr;
@@ -133,14 +135,14 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
 
     const variant = await prisma.productVariant.findUnique({
       where: { id: variantId },
-      include: { inventory: true, product: true },
+      include: { blankStock: true, inventory: true, product: true },
     });
 
     if (!variant || !variant.isActive || variant.product.status !== 'published') {
       return res.status(404).json({ error: 'Product variant not available' });
     }
 
-    const available = variant.inventory?.availableQty ?? 0;
+    const available = resolveVariantStock(variant).availableQty;
     const cart = await prisma.cart.upsert({
       where: { sessionToken: token },
       update: {},
@@ -152,7 +154,22 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
     });
 
     const targetQty = (existingItem?.quantity ?? 0) + quantity;
-    if (targetQty > available) {
+    if (variant.blankStockId) {
+      const siblingItems = await prisma.cartItem.findMany({
+        where: {
+          cartId: cart.id,
+          variantId: { not: variantId },
+          variant: { blankStockId: variant.blankStockId },
+        },
+        select: { quantity: true },
+      });
+      const otherQty = siblingItems.reduce((sum, i) => sum + i.quantity, 0);
+      if (targetQty + otherQty > available) {
+        return res.status(400).json({
+          error: `Only ${available} blank unit(s) available in stock for ${variant.colourName} / ${variant.size}`,
+        });
+      }
+    } else if (targetQty > available) {
       return res.status(400).json({
         error: `Only ${available} unit(s) available in stock for ${variant.colourName} / ${variant.size}`,
       });
@@ -181,7 +198,7 @@ cartCheckoutRouter.patch('/cart/items/:id', async (req, res, next) => {
 
     const item = await prisma.cartItem.findUnique({
       where: { id: req.params.id },
-      include: { cart: true, variant: { include: { inventory: true } } },
+      include: { cart: true, variant: { include: { blankStock: true, inventory: true } } },
     });
 
     if (!item || item.cart.sessionToken !== token) {
@@ -191,8 +208,23 @@ cartCheckoutRouter.patch('/cart/items/:id', async (req, res, next) => {
     if (quantity === 0) {
       await prisma.cartItem.delete({ where: { id: item.id } });
     } else {
-      const available = item.variant.inventory?.availableQty ?? 0;
-      if (quantity > available) {
+      const available = resolveVariantStock(item.variant).availableQty;
+      if (item.variant.blankStockId) {
+        const siblingItems = await prisma.cartItem.findMany({
+          where: {
+            cartId: item.cartId,
+            variantId: { not: item.variantId },
+            variant: { blankStockId: item.variant.blankStockId },
+          },
+          select: { quantity: true },
+        });
+        const otherQty = siblingItems.reduce((sum, i) => sum + i.quantity, 0);
+        if (quantity + otherQty > available) {
+          return res.status(400).json({
+            error: `Only ${available} blank unit(s) available in stock`,
+          });
+        }
+      } else if (quantity > available) {
         return res.status(400).json({
           error: `Only ${available} unit(s) available in stock`,
         });
@@ -314,30 +346,82 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
         lineTotalNpr: number;
       }> = [];
 
-      // Lock inventory rows in deterministic order to avoid deadlocks
+      const blankMovementsToLog: Array<{
+        blankStockId: string;
+        variantId: string;
+        quantity: number;
+        label: string;
+      }> = [];
+      const legacyMovementsToLog: Array<{ variantId: string; quantity: number }> = [];
+
+      // Lock stock rows in deterministic order to avoid deadlocks
       const sortedCartItems = [...cart.items].sort((a, b) =>
         a.variantId.localeCompare(b.variantId)
       );
 
       for (const cartItem of sortedCartItems) {
-        const lockedRows = await tx.$queryRaw<
-          Array<{ variant_id: string; available_qty: number }>
-        >`SELECT variant_id, available_qty FROM inventory WHERE variant_id = ${cartItem.variantId} FOR UPDATE`;
-
-        const inv = lockedRows[0];
-        if (!inv || inv.available_qty < cartItem.quantity) {
-          throw Object.assign(
-            new Error('Insufficient stock for one or more items in your cart. Please review your cart.'),
-            { status: 409 }
-          );
-        }
-
         const variant = await tx.productVariant.findUniqueOrThrow({
           where: { id: cartItem.variantId },
           include: {
             product: { include: { offers: true } },
           },
         });
+
+        const blankStockId =
+          variant.blankStockId ??
+          (
+            await tx.blankStock.findUnique({
+              where: {
+                categoryId_colourName_size: {
+                  categoryId: variant.product.categoryId,
+                  colourName: variant.colourName,
+                  size: variant.size,
+                },
+              },
+              select: { id: true },
+            })
+          )?.id ??
+          null;
+
+        if (blankStockId) {
+          const lockedRows = await tx.$queryRaw<
+            Array<{ id: string; available_qty: number; is_active: boolean }>
+          >`SELECT id, available_qty, is_active FROM blank_stock WHERE id = ${blankStockId} FOR UPDATE`;
+          const blank = lockedRows[0];
+          if (!blank || !blank.is_active || blank.available_qty < cartItem.quantity) {
+            throw Object.assign(
+              new Error('Insufficient blank stock for one or more items in your cart. Please review your cart.'),
+              { status: 409 }
+            );
+          }
+          await tx.blankStock.update({
+            where: { id: blankStockId },
+            data: { availableQty: { decrement: cartItem.quantity } },
+          });
+          blankMovementsToLog.push({
+            blankStockId,
+            variantId: variant.id,
+            quantity: cartItem.quantity,
+            label: `${variant.product.name} (${variant.colourName}/${variant.size})`,
+          });
+        } else {
+          const lockedRows = await tx.$queryRaw<
+            Array<{ variant_id: string; available_qty: number }>
+          >`SELECT variant_id, available_qty FROM inventory WHERE variant_id = ${cartItem.variantId} FOR UPDATE`;
+
+          const inv = lockedRows[0];
+          if (!inv || inv.available_qty < cartItem.quantity) {
+            throw Object.assign(
+              new Error('Insufficient stock for one or more items in your cart. Please review your cart.'),
+              { status: 409 }
+            );
+          }
+          await tx.inventory.update({
+            where: { variantId: variant.id },
+            data: { availableQty: { decrement: cartItem.quantity } },
+          });
+          legacyMovementsToLog.push({ variantId: variant.id, quantity: cartItem.quantity });
+        }
 
         const pricing = resolveProductPrice(
           variant.product.basePriceNpr,
@@ -349,11 +433,6 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
         if (pricing.hasActiveOffer) hasOfferItems = true;
         const lineTotalNpr = pricing.effectivePriceNpr * cartItem.quantity;
         subtotalNpr += lineTotalNpr;
-
-        await tx.inventory.update({
-          where: { variantId: variant.id },
-          data: { availableQty: { decrement: cartItem.quantity } },
-        });
 
         await tx.product.update({
           where: { id: variant.productId },
@@ -456,12 +535,23 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
         include: { items: true, history: true },
       });
 
-      // Log inventory movements
-      for (const item of orderItemsData) {
+      // Log blank stock & legacy inventory movements
+      for (const m of blankMovementsToLog) {
+        await tx.blankStockMovement.create({
+          data: {
+            blankStockId: m.blankStockId,
+            delta: -m.quantity,
+            reason: 'order_placed',
+            note: `Order ${order.orderNumber} — ${m.label}`,
+            orderId: order.id,
+          },
+        });
+      }
+      for (const m of legacyMovementsToLog) {
         await tx.inventoryMovement.create({
           data: {
-            variantId: item.variantId,
-            delta: -item.quantity,
+            variantId: m.variantId,
+            delta: -m.quantity,
             reason: 'order_placed',
             note: `Order ${order.orderNumber}`,
             orderId: order.id,

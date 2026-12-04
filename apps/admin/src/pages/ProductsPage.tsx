@@ -19,7 +19,15 @@ interface ProductRow {
   category: { id: string; name: string };
   collections: Array<{ collection: { id: string; name: string } }>;
   images: Array<{ id: string; url: string; imageType: string }>;
-  variants: Array<{ id: string; sku: string; colourName: string; colourHex: string; size: string; inventory: { availableQty: number } | null }>;
+  variants: Array<{
+    id: string;
+    sku: string;
+    colourName: string;
+    colourHex: string;
+    size: string;
+    blankStock?: { availableQty: number } | null;
+    inventory: { availableQty: number } | null;
+  }>;
   offers: Array<{ id: string; offerPriceNpr: number; isActive: boolean }>;
 }
 
@@ -216,15 +224,6 @@ export function ProductsPage() {
           basePriceNpr: Number(basePriceNpr),
           status: 'published',
           images: validImages,
-          variants: [
-            {
-              colourName: variantColour,
-              colourHex: variantColourHex,
-              size: variantSize,
-              sku: `${skuPrefix}-${variantColour.slice(0, 3)}-${variantSize}`.toUpperCase(),
-              initialQty: Number(initialQty),
-            },
-          ],
         }),
       });
 
@@ -325,7 +324,10 @@ export function ProductsPage() {
           </thead>
           <tbody>
             {products.map((p) => {
-              const totalStock = p.variants.reduce((s, v) => s + (v.inventory?.availableQty ?? 0), 0);
+              const totalStock = p.variants.reduce(
+                (s, v) => s + (v.blankStock?.availableQty ?? v.inventory?.availableQty ?? 0),
+                0
+              );
               return (
                 <tr key={p.id} className="border-b last:border-0">
                   <td className="flex items-center gap-3 p-3 font-medium">
@@ -581,8 +583,11 @@ export function ProductsPage() {
 
                 {editingProduct ? (
                   <div className="space-y-2 border-t pt-3">
-                    <p className="text-xs font-semibold uppercase">Existing Variants</p>
-                    <div className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold uppercase">Synced Variants (Shared Blank Stock)</p>
+                      <span className="text-[11px] text-gray-500">Managed in Inventory / Stock</span>
+                    </div>
+                    <div className="max-h-40 space-y-1 overflow-y-auto text-xs">
                       {editingProduct.variants.map((v) => (
                         <div key={v.id} className="flex items-center justify-between border bg-stone/30 px-2.5 py-1">
                           <span className="flex items-center gap-2">
@@ -592,46 +597,26 @@ export function ProductsPage() {
                             />
                             {v.colourName} / {v.size} ({v.sku})
                           </span>
-                          <span>Stock: {v.inventory?.availableQty ?? 0}</span>
+                          <span>
+                            Blank Stock: {v.blankStock?.availableQty ?? v.inventory?.availableQty ?? 0}
+                          </span>
                         </div>
                       ))}
+                      {editingProduct.variants.length === 0 && (
+                        <p className="text-xs text-amber-700">
+                          No blank stock pools exist for this category yet. Add colours &amp; sizes in Inventory / Stock.
+                        </p>
+                      )}
                     </div>
-                    <p className="pt-2 text-xs font-semibold uppercase">Add New Variant</p>
-                    <ColorPresetPicker
-                      selectedName={variantColour}
-                      selectedHex={variantColourHex}
-                      onSelect={(name, hex) => {
-                        setVariantColour(name);
-                        setVariantColourHex(hex);
-                      }}
-                    />
-                    <div className="grid grid-cols-5 gap-2">
-                      <input value={variantColour} onChange={(e) => setVariantColour(e.target.value)} placeholder="Colour Name" className="col-span-2 border px-2 py-1.5 text-xs" />
-                      <input type="color" value={variantColourHex} onChange={(e) => setVariantColourHex(e.target.value)} title="Colour Swatch" className="h-8 w-full cursor-pointer border p-0.5" />
-                      <input value={variantSize} onChange={(e) => setVariantSize(e.target.value)} placeholder="Size" className="border px-2 py-1.5 text-xs" />
-                      <input type="number" value={initialQty} onChange={(e) => setInitialQty(Number(e.target.value))} placeholder="Stock" className="border px-2 py-1.5 text-xs" />
-                    </div>
-                    <button type="button" onClick={handleAddVariant} className="border border-charcoal px-3 py-1.5 text-xs font-semibold hover:bg-stone">
-                      + Add Variant
-                    </button>
                   </div>
                 ) : (
-                  <div className="space-y-2 border-t pt-3">
-                    <p className="text-xs font-semibold uppercase">Initial Variant (Colour, Swatch, Size, Stock)</p>
-                    <ColorPresetPicker
-                      selectedName={variantColour}
-                      selectedHex={variantColourHex}
-                      onSelect={(name, hex) => {
-                        setVariantColour(name);
-                        setVariantColourHex(hex);
-                      }}
-                    />
-                    <div className="grid grid-cols-5 gap-2">
-                      <input value={variantColour} onChange={(e) => setVariantColour(e.target.value)} placeholder="Colour Name" className="col-span-2 border px-2 py-1.5 text-xs" />
-                      <input type="color" value={variantColourHex} onChange={(e) => setVariantColourHex(e.target.value)} title="Colour Swatch" className="h-8 w-full cursor-pointer border p-0.5" />
-                      <input value={variantSize} onChange={(e) => setVariantSize(e.target.value)} placeholder="Size" className="border px-2 py-1.5 text-xs" />
-                      <input type="number" value={initialQty} onChange={(e) => setInitialQty(Number(e.target.value))} placeholder="Stock" className="border px-2 py-1.5 text-xs" />
-                    </div>
+                  <div className="border-t pt-3 text-xs text-gray-600">
+                    <p className="font-semibold uppercase text-charcoal">
+                      Automatic Colour &amp; Size Sync
+                    </p>
+                    <p className="mt-1">
+                      This design will automatically inherit all active common colours &amp; sizes from the selected category&apos;s shared Blank Stock pool.
+                    </p>
                   </div>
                 )}
 
