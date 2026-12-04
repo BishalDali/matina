@@ -21,9 +21,9 @@ export function HangingEvilEye() {
   });
 
   // Base resting length of the top hanging cord inside the container
-  const ANCHOR_X = 20;
+  const ANCHOR_X = 28;
   const ANCHOR_Y = 0;
-  const REST_Y = 14;
+  const REST_Y = 12;
 
   const paint = () => {
     const s = state.current;
@@ -108,13 +108,13 @@ export function HangingEvilEye() {
 
   return (
     <div
-      className="relative flex h-11 w-10 shrink-0 select-none items-start justify-center overflow-visible"
+      className="relative flex h-11 w-14 shrink-0 select-none items-start justify-center overflow-visible"
       title="Evil Eye — drag to pull & sway"
     >
       {/* Elastic Hanging Cord SVG */}
       <svg
-        viewBox="0 0 40 120"
-        className="pointer-events-none absolute left-0 top-0 h-[120px] w-10 overflow-visible"
+        viewBox="0 0 56 140"
+        className="pointer-events-none absolute left-0 top-0 h-[140px] w-14 overflow-visible"
         aria-hidden="true"
       >
         <line
@@ -198,14 +198,14 @@ export function HangingEvilEye() {
             kick();
           }
         }}
-        className="relative z-30 mt-[14px] cursor-grab touch-none outline-none active:cursor-grabbing"
+        className="relative z-30 mt-[12px] cursor-grab touch-none outline-none active:cursor-grabbing"
         style={{ transformOrigin: '50% 0%' }}
       >
         <img
           src="/images/evil-eye.png"
           alt="Evil Eye"
           draggable={false}
-          className="h-8 w-auto drop-shadow-sm transition-transform duration-150 hover:scale-105"
+          className="h-16 w-auto drop-shadow-sm transition-transform duration-150 hover:scale-105"
         />
       </div>
     </div>
