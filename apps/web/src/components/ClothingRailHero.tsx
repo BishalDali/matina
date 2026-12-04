@@ -653,14 +653,15 @@ function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) 
 
 type Sim = {
   x: number[]; vx: number[]; tx: number[]; px: number[];
+  offset: number[]; baseX: number[];
   turn: number[]; vturn: number[]; tturn: number[];
   swing: number[]; vswing: number[];
   tag: number[]; vtag: number[];
-  drag: number; grab: number; free: number; last: number; raf: number;
+  drag: number; grab: number; free: number; coasting: boolean; last: number; raf: number;
 };
 
 function emptySim(): Sim {
-  return { x: [], vx: [], tx: [], px: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, last: 0, raf: 0 };
+  return { x: [], vx: [], tx: [], px: [], offset: [], baseX: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, coasting: false, last: 0, raf: 0 };
 }
 
 function footprint(h: number, angle: number, sideW = 0.4) {
@@ -806,15 +807,22 @@ export function ClothingRailHero({
     s.last = now;
     const { h, width, carousel } = live.current.size;
     let busy = false;
+    if (s.coasting && now >= s.free) {
+      s.coasting = false;
+      for (let i = 0; i < n; i++) {
+        s.offset[i] = (s.x[i] ?? 0) - (s.baseX[i] ?? 0);
+        s.tx[i] = s.x[i] ?? 0;
+      }
+    }
     const sub = 2;
     const sdt = dt / sub;
     for (let k = 0; k < sub; k++) {
       for (let i = 0; i < n; i++) {
         const before = s.vx[i] ?? 0;
         if (i !== s.drag) {
-          const restoring = now > s.free;
+          const restoring = now > s.free && !s.coasting;
           const stiff = restoring ? 85 : 0;
-          const damp = restoring ? 2 * Math.sqrt(85) * 0.94 : 3.6;
+          const damp = restoring ? 2 * Math.sqrt(85) * 0.94 : 5.5;
           const ax = -stiff * ((s.x[i] ?? 0) - (s.tx[i] ?? 0)) - damp * before;
           s.vx[i] = before + ax * sdt;
           s.x[i] = (s.x[i] ?? 0) + (s.vx[i] ?? 0) * sdt;
@@ -892,9 +900,11 @@ export function ClothingRailHero({
     const xs = targets(size.h, size.width, size.carousel, front);
     const fresh = s.x.length !== count;
     for (let i = 0; i < count; i++) {
-      s.tx[i] = (xs[i] ?? 0) + (size.carousel ? pointer.current.swipe : 0);
+      s.baseX[i] = xs[i] ?? 0;
+      s.tx[i] = (xs[i] ?? 0) + (size.carousel ? pointer.current.swipe : (s.offset[i] ?? 0));
       s.tturn[i] = i === front ? 0 : REST;
       if (fresh || reduced) {
+        s.offset[i] = 0;
         s.x[i] = s.tx[i] ?? 0; s.vx[i] = 0; s.px[i] = 0;
         s.turn[i] = s.tturn[i] ?? REST; s.vturn[i] = 0;
         s.swing[i] = s.swing[i] ?? 0; s.vswing[i] = s.vswing[i] ?? 0; s.tag[i] = 0; s.vtag[i] = 0;
@@ -1012,6 +1022,7 @@ export function ClothingRailHero({
           const x = event.clientX - stage.getBoundingClientRect().left - s.grab;
           s.vx[s.drag] = p.v * 1000;
           s.x[s.drag] = x;
+          s.coasting = true;
           s.free = now + 900;
           kick();
         } else if (live.current.size.carousel) {
@@ -1061,7 +1072,8 @@ export function ClothingRailHero({
     pointer.current = { ...p, id: -1 };
     if (s.drag >= 0) {
       s.drag = -1;
-      s.free = performance.now() + 700;
+      s.coasting = true;
+      s.free = performance.now() + 260;
       kick();
       return;
     }
