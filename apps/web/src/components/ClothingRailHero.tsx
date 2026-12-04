@@ -86,6 +86,16 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   footerClassName?: string;
   /** Replaces the default text column of the detail view. */
   renderDetail?: (item: RailGarment, context: RailDetailContext) => React.ReactNode;
+  /** Optional ref to a drop-target basket element on the dashboard. */
+  basketRef?: React.RefObject<HTMLElement | null>;
+  /** Fires while a garment is being dragged on or off the rail. */
+  onDragStateChange?: (state: {
+    active: boolean;
+    item: RailGarment | null;
+    overBasket: boolean;
+  }) => void;
+  /** Fires when a garment is dropped onto basketRef. */
+  onDropToBasket?: (item: RailGarment, index: number) => void;
 }
 
 const VB_W = 200;
@@ -653,15 +663,17 @@ function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) 
 
 type Sim = {
   x: number[]; vx: number[]; tx: number[]; px: number[];
+  y: number[]; vy: number[];
+  scale: number[]; tscale: number[];
   offset: number[]; baseX: number[];
   turn: number[]; vturn: number[]; tturn: number[];
   swing: number[]; vswing: number[];
   tag: number[]; vtag: number[];
-  drag: number; grab: number; free: number; coasting: boolean; last: number; raf: number;
+  drag: number; grab: number; grabY: number; free: number; coasting: boolean; last: number; raf: number;
 };
 
 function emptySim(): Sim {
-  return { x: [], vx: [], tx: [], px: [], offset: [], baseX: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, free: 0, coasting: false, last: 0, raf: 0 };
+  return { x: [], vx: [], tx: [], px: [], y: [], vy: [], scale: [], tscale: [], offset: [], baseX: [], turn: [], vturn: [], tturn: [], swing: [], vswing: [], tag: [], vtag: [], drag: -1, grab: 0, grabY: 0, free: 0, coasting: false, last: 0, raf: 0 };
 }
 
 function footprint(h: number, angle: number, sideW = 0.4) {
@@ -684,6 +696,9 @@ export function ClothingRailHero({
   maxHeight = MAX_H,
   renderCaption,
   renderDetail,
+  basketRef,
+  onDragStateChange,
+  onDropToBasket,
   header,
   backdrop,
   aside,
@@ -771,7 +786,9 @@ export function ClothingRailHero({
     if (!slot) return;
     const angle = s.turn[i] ?? REST;
     const swing = s.swing[i] ?? 0;
-    slot.style.transform = `translate3d(${((s.x[i] ?? 0) - w / 2).toFixed(2)}px,0,0)`;
+    const yPos = s.y[i] ?? 0;
+    const sc = s.scale[i] ?? 1;
+    slot.style.transform = `translate3d(${((s.x[i] ?? 0) - w / 2).toFixed(2)}px,${yPos.toFixed(2)}px,0) scale(${sc.toFixed(3)})`;
     const sw = swings.current[i];
     if (sw) sw.style.transform = `rotate(${swing.toFixed(3)}deg)`;
     const e = clamp(1 - angle / REST, 0, 1);
@@ -826,7 +843,11 @@ export function ClothingRailHero({
           const ax = -stiff * ((s.x[i] ?? 0) - (s.tx[i] ?? 0)) - damp * before;
           s.vx[i] = before + ax * sdt;
           s.x[i] = (s.x[i] ?? 0) + (s.vx[i] ?? 0) * sdt;
+          const ay = -120 * (s.y[i] ?? 0) - 2 * Math.sqrt(120) * 0.85 * (s.vy[i] ?? 0);
+          s.vy[i] = (s.vy[i] ?? 0) + ay * sdt;
+          s.y[i] = (s.y[i] ?? 0) + (s.vy[i] ?? 0) * sdt;
         }
+        s.scale[i] = (s.scale[i] ?? 1) + ((s.tscale[i] ?? 1) - (s.scale[i] ?? 1)) * Math.min(1, sdt * 14);
         const accel = ((s.vx[i] ?? 0) - before) / sdt;
         const ta = -90 * ((s.turn[i] ?? 0) - (s.tturn[i] ?? 0)) - 2 * Math.sqrt(90) * 0.92 * (s.vturn[i] ?? 0);
         s.vturn[i] = (s.vturn[i] ?? 0) + ta * sdt;
@@ -867,7 +888,7 @@ export function ClothingRailHero({
     }
     for (let i = 0; i < n; i++) {
       paint(i);
-      if (Math.abs((s.vx[i] ?? 0)) > 0.4 || (now > s.free && Math.abs((s.x[i] ?? 0) - (s.tx[i] ?? 0)) > 0.25) || Math.abs((s.turn[i] ?? 0) - (s.tturn[i] ?? 0)) > 0.05 || Math.abs(s.vturn[i] ?? 0) > 0.05 || Math.abs(s.swing[i] ?? 0) > 0.02 || Math.abs(s.vswing[i] ?? 0) > 0.05 || Math.abs((s.tag[i] ?? 0)) > 0.05 || Math.abs(s.vtag[i] ?? 0) > 0.08) busy = true;
+      if (Math.abs((s.vx[i] ?? 0)) > 0.4 || Math.abs(s.vy[i] ?? 0) > 0.4 || Math.abs(s.y[i] ?? 0) > 0.3 || Math.abs((s.scale[i] ?? 1) - (s.tscale[i] ?? 1)) > 0.005 || (now > s.free && Math.abs((s.x[i] ?? 0) - (s.tx[i] ?? 0)) > 0.25) || Math.abs((s.turn[i] ?? 0) - (s.tturn[i] ?? 0)) > 0.05 || Math.abs(s.vturn[i] ?? 0) > 0.05 || Math.abs(s.swing[i] ?? 0) > 0.02 || Math.abs(s.vswing[i] ?? 0) > 0.05 || Math.abs((s.tag[i] ?? 0)) > 0.05 || Math.abs(s.vtag[i] ?? 0) > 0.08) busy = true;
     }
     if (s.drag >= 0 || now < s.free) busy = true;
     if (busy) s.raf = requestAnimationFrame(step);
@@ -905,6 +926,8 @@ export function ClothingRailHero({
       s.tturn[i] = i === front ? 0 : REST;
       if (fresh || reduced) {
         s.offset[i] = 0;
+        s.y[i] = 0; s.vy[i] = 0;
+        s.scale[i] = 1; s.tscale[i] = 1;
         s.x[i] = s.tx[i] ?? 0; s.vx[i] = 0; s.px[i] = 0;
         s.turn[i] = s.tturn[i] ?? REST; s.vturn[i] = 0;
         s.swing[i] = s.swing[i] ?? 0; s.vswing[i] = s.vswing[i] ?? 0; s.tag[i] = 0; s.vtag[i] = 0;
@@ -1004,14 +1027,20 @@ export function ClothingRailHero({
     const stage = stageRef.current;
     if (p.id === event.pointerId && stage) {
       const dx = event.clientX - p.x;
+      const dy = event.clientY - p.y;
       const now = performance.now();
-      if (!p.moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(event.clientY - p.y)) {
-        p.moved = true;
-        stop();
-        if (stage.isConnected) stage.setPointerCapture(event.pointerId);
-        if (!live.current.size.carousel && p.index >= 0) {
-          s.drag = p.index;
-          s.grab = (event.clientX - stage.getBoundingClientRect().left) - (s.x[p.index] ?? 0);
+      if (!p.moved && (Math.hypot(dx, dy) > 6)) {
+        if (live.current.size.carousel && Math.abs(dy) > Math.abs(dx)) {
+          // Let vertical page scroll win on touch carousel
+        } else {
+          p.moved = true;
+          stop();
+          if (stage.isConnected) stage.setPointerCapture(event.pointerId);
+          if (!live.current.size.carousel && p.index >= 0) {
+            s.drag = p.index;
+            s.grab = (event.clientX - stage.getBoundingClientRect().left) - (s.x[p.index] ?? 0);
+            s.grabY = event.clientY - p.y;
+          }
         }
       }
       if (p.moved) {
@@ -1020,10 +1049,26 @@ export function ClothingRailHero({
         p.lastX = event.clientX; p.lastT = now;
         if (s.drag >= 0) {
           const x = event.clientX - stage.getBoundingClientRect().left - s.grab;
+          const bRect = basketRef?.current?.getBoundingClientRect();
+          const overBasket = Boolean(
+            bRect &&
+              event.clientX >= bRect.left - 40 &&
+              event.clientX <= bRect.right + 40 &&
+              event.clientY >= bRect.top - 40 &&
+              event.clientY <= bRect.bottom + 40
+          );
+          const lifting = dy > 18 || overBasket;
           s.vx[s.drag] = p.v * 1000;
           s.x[s.drag] = x;
+          s.y[s.drag] = lifting ? Math.max(0, dy) : 0;
+          s.tscale[s.drag] = overBasket ? 0.62 : lifting ? 0.88 : 1;
           s.coasting = true;
           s.free = now + 900;
+          onDragStateChange?.({
+            active: true,
+            item: items[s.drag] ?? null,
+            overBasket,
+          });
           kick();
         } else if (live.current.size.carousel) {
           p.swipe = dx;
@@ -1071,7 +1116,47 @@ export function ClothingRailHero({
     if (stage?.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
     pointer.current = { ...p, id: -1 };
     if (s.drag >= 0) {
+      const dragIdx = s.drag;
+      const bRect = basketRef?.current?.getBoundingClientRect();
+      const overBasket = Boolean(
+        !cancelled &&
+          bRect &&
+          event.clientX >= bRect.left - 40 &&
+          event.clientX <= bRect.right + 40 &&
+          event.clientY >= bRect.top - 40 &&
+          event.clientY <= bRect.bottom + 40
+      );
       s.drag = -1;
+      onDragStateChange?.({ active: false, item: null, overBasket: false });
+
+      if (overBasket && onDropToBasket && items[dragIdx]) {
+        const droppedItem = items[dragIdx];
+        const slotEl = slots.current[dragIdx];
+        if (slotEl && bRect && !live.current.reduced) {
+          const sRect = slotEl.getBoundingClientRect();
+          const flyX = bRect.left + bRect.width / 2 - (sRect.left + sRect.width / 2);
+          const flyY = bRect.top + bRect.height / 2 - (sRect.top + sRect.height / 2);
+          const curX = (s.x[dragIdx] ?? 0) - (live.current.size.h * ASPECT) / 2;
+          const curY = s.y[dragIdx] ?? 0;
+          const curScale = s.scale[dragIdx] ?? 0.62;
+          slotEl.animate(
+            [
+              { transform: `translate3d(${curX}px, ${curY}px, 0) scale(${curScale})`, opacity: 1 },
+              { transform: `translate3d(${curX + flyX}px, ${curY + flyY}px, 0) scale(0.16)`, opacity: 0 },
+            ],
+            { duration: 340, easing: "cubic-bezier(.22,.85,.3,1)" }
+          );
+        }
+        s.y[dragIdx] = 0;
+        s.vy[dragIdx] = 0;
+        s.scale[dragIdx] = 1;
+        s.tscale[dragIdx] = 1;
+        onDropToBasket(droppedItem, dragIdx);
+        kick();
+        return;
+      }
+
+      s.tscale[dragIdx] = 1;
       s.coasting = true;
       s.free = performance.now() + 260;
       kick();
@@ -1431,7 +1516,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, renderDetail
 
   return createPortal(
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 flex justify-center overflow-y-auto overscroll-contain px-5 pb-8 pt-6 text-charcoal md:p-6" onKeyDown={onKeyDown}>
-      <div aria-hidden="true" className={`fixed inset-0 bg-ivory/90 backdrop-blur-xl transition-opacity duration-300 motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`} onClick={dismiss} />
+      <div aria-hidden="true" className={`fixed inset-0 bg-ivory/55 backdrop-blur-md transition-opacity duration-300 motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`} onClick={dismiss} />
       <button ref={closeRef} type="button" onClick={dismiss} className={`fixed right-4 top-4 z-10 inline-flex items-center gap-2 rounded-full bg-ivory/80 px-3.5 py-2 text-xs font-medium tracking-wide text-charcoal/65 backdrop-blur-md outline-none transition-[opacity,color] duration-300 hover:text-charcoal focus-visible:ring-2 focus-visible:ring-terracotta motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}>
         {labels.close}
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg>

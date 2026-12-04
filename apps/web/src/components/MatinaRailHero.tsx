@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Check, ShoppingBag, ShoppingBasket, Trash2, X } from 'lucide-react';
 import { formatNPR } from '@matina/shared';
+import { apiFetch } from '@/lib/api';
+import { useCart } from './CartContext';
 import { ProductCardProps } from './ProductCard';
 import { ClothingRailHero, RailGarment } from './ClothingRailHero';
 
@@ -15,6 +18,24 @@ export interface CustomRailItem {
   priceText?: string;
   link?: string;
   categoryName?: string;
+}
+
+interface ProductVariantInfo {
+  id: string;
+  colourName: string;
+  colourHex: string;
+  size: string;
+  availableQty: number;
+  effectivePriceNpr: number;
+}
+
+interface RailBasketEntry {
+  id: string;
+  product?: ProductCardProps;
+  custom?: CustomRailItem;
+  selectedColour?: string;
+  selectedSize?: string;
+  addedToBag?: boolean;
 }
 
 interface MatinaRailHeroProps {
@@ -85,7 +106,20 @@ export function MatinaRailHero({
   hangerStyle = 'wood',
 }: MatinaRailHeroProps) {
   const maxHeight = useRailHeight();
+  const { addToCart } = useCart();
   const [coarse, setCoarse] = useState(false);
+
+  const basketRef = useRef<HTMLDivElement | null>(null);
+  const [basketOpen, setBasketOpen] = useState(false);
+  const [basketItems, setBasketItems] = useState<RailBasketEntry[]>([]);
+  const [variantsBySlug, setVariantsBySlug] = useState<Record<string, ProductVariantInfo[]>>({});
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [justDropped, setJustDropped] = useState(false);
+  const [dragState, setDragState] = useState<{
+    active: boolean;
+    item: RailGarment | null;
+    overBasket: boolean;
+  }>({ active: false, item: null, overBasket: false });
 
   useEffect(() => {
     setCoarse(window.matchMedia('(hover: none)').matches);
@@ -143,75 +177,202 @@ export function MatinaRailHero({
     [validCustom]
   );
 
+  const ensureVariants = useCallback(
+    async (slug: string) => {
+      if (variantsBySlug[slug]) return variantsBySlug[slug];
+      try {
+        const detail = await apiFetch<{ variants: ProductVariantInfo[] }>(
+          `/storefront/products/${slug}`
+        );
+        setVariantsBySlug((prev) => ({ ...prev, [slug]: detail.variants }));
+        return detail.variants;
+      } catch {
+        return [];
+      }
+    },
+    [variantsBySlug]
+  );
+
+  const addEntryToRailBasket = useCallback(
+    async (id: string) => {
+      const product = byId.get(id);
+      const custom = customById.get(id);
+      if (!product && !custom) return;
+
+      setJustDropped(true);
+      window.setTimeout(() => setJustDropped(false), 550);
+
+      if (product) {
+        const variants = await ensureVariants(product.slug);
+        const firstAvailable = variants.find((v) => v.availableQty > 0) ?? variants[0];
+        setBasketItems((prev) => {
+          if (prev.some((e) => e.id === product.id)) return prev;
+          return [
+            ...prev,
+            {
+              id: product.id,
+              product,
+              selectedColour: firstAvailable?.colourName || product.colours?.[0]?.name || '',
+              selectedSize: firstAvailable?.size || '',
+            },
+          ];
+        });
+      } else if (custom) {
+        setBasketItems((prev) => {
+          if (prev.some((e) => e.id === custom.id)) return prev;
+          return [...prev, { id: custom.id, custom }];
+        });
+      }
+    },
+    [byId, customById, ensureVariants]
+  );
+
+  const handleDropToBasket = useCallback(
+    (item: RailGarment) => {
+      void addEntryToRailBasket(item.id);
+    },
+    [addEntryToRailBasket]
+  );
+
+  const handleAddBasketEntryToBag = async (entry: RailBasketEntry) => {
+    if (!entry.product) return;
+    const variants = await ensureVariants(entry.product.slug);
+    const chosen =
+      variants.find(
+        (v) =>
+          (!entry.selectedColour || v.colourName === entry.selectedColour) &&
+          (!entry.selectedSize || v.size === entry.selectedSize)
+      ) ??
+      variants.find((v) => v.availableQty > 0) ??
+      variants[0];
+
+    if (!chosen) return;
+    setAddingId(entry.id);
+    try {
+      await addToCart(chosen.id, 1);
+      setBasketItems((prev) =>
+        prev.map((e) => (e.id === entry.id ? { ...e, addedToBag: true } : e))
+      );
+    } finally {
+      setAddingId(null);
+    }
+  };
+
   const total = String(garments.length).padStart(2, '0');
 
   return (
-    <ClothingRailHero
-      id="featured-rail"
-      items={garments}
-      hanger={hangerStyle}
-      aria-label={heading || 'Featured Collection Rail'}
-      autoplay={autoplay}
-      maxHeight={maxHeight}
-      labels={{ front: 'Front', back: 'Back', close: 'Back to the rail', show: 'Show' }}
-      className="relative flex flex-col border-b border-cream bg-stone/40 pt-4 md:min-h-[82vh] md:justify-center"
-      backdrop={<StudioLight />}
-      header={
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl items-baseline justify-between gap-6 px-4 pt-4 sm:px-6 lg:px-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
-            {eyebrow}
-          </p>
-          <p className="hidden text-[11px] font-medium uppercase tracking-[0.2em] text-charcoal/60 sm:block">
-            <span className="tabular-nums">{total}</span> pieces on the rail
-          </p>
-        </div>
-      }
-      aside={
-        <h1 className="order-last font-serif text-3xl font-medium leading-[1.02] tracking-wide text-charcoal sm:text-5xl lg:text-6xl md:order-none">
-          {heading || 'CULTURE ON WEAR'}
-        </h1>
-      }
-      footerClassName="relative z-10 mx-auto grid w-full max-w-7xl items-end gap-x-10 gap-y-6 px-4 pb-10 pt-2 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:pb-12 lg:px-8"
-      renderCaption={(item, context) => {
-        const product = item ? byId.get(item.id) : null;
-        const custom = item ? customById.get(item.id) : null;
-        if ((!product && !custom) || context.index === null) {
-          return (
-            <div className="flex flex-col gap-4 border-t border-cream pt-4">
-              <p className="text-sm leading-relaxed text-charcoal/70">
-                {subheading ||
-                  (coarse
-                    ? 'Tap any piece on the rail to turn it forward, or inspect it up close.'
-                    : 'Hover across the rail to turn each piece forward, or click to take it down.')}
-              </p>
-              <Link
-                href={ctaLink || '/shop'}
-                className="inline-block self-start bg-terracotta px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon"
-              >
-                {ctaText || 'Shop Collection'}
-              </Link>
-            </div>
-          );
+    <div className="relative">
+      <ClothingRailHero
+        id="featured-rail"
+        items={garments}
+        hanger={hangerStyle}
+        aria-label={heading || 'Featured Collection Rail'}
+        autoplay={autoplay}
+        maxHeight={maxHeight}
+        basketRef={basketRef}
+        onDragStateChange={setDragState}
+        onDropToBasket={handleDropToBasket}
+        labels={{ front: 'Front', back: 'Back', close: 'Back to the rail', show: 'Show' }}
+        className="relative flex flex-col border-b border-cream bg-stone/40 pt-4 md:min-h-[82vh] md:justify-center"
+        backdrop={<StudioLight />}
+        header={
+          <div className="relative z-10 mx-auto flex w-full max-w-7xl items-baseline justify-between gap-6 px-4 pt-4 sm:px-6 lg:px-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
+              {eyebrow}
+            </p>
+            <p className="hidden text-[11px] font-medium uppercase tracking-[0.2em] text-charcoal/60 sm:block">
+              <span className="tabular-nums">{total}</span> pieces on the rail
+            </p>
+          </div>
         }
+        aside={
+          <h1 className="order-last font-serif text-3xl font-medium leading-[1.02] tracking-wide text-charcoal sm:text-5xl lg:text-6xl md:order-none">
+            {heading || 'CULTURE ON WEAR'}
+          </h1>
+        }
+        footerClassName="relative z-10 mx-auto grid w-full max-w-7xl items-end gap-x-10 gap-y-6 px-4 pb-10 pt-2 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:pb-12 lg:px-8"
+        renderCaption={(item, context) => {
+          const product = item ? byId.get(item.id) : null;
+          const custom = item ? customById.get(item.id) : null;
+          if ((!product && !custom) || context.index === null) {
+            return (
+              <div className="flex flex-col gap-4 border-t border-cream pt-4">
+                <p className="text-sm leading-relaxed text-charcoal/70">
+                  {subheading ||
+                    (coarse
+                      ? 'Tap any piece on the rail to turn it forward, or inspect it up close.'
+                      : 'Hover across the rail, drag a piece into your Rail Basket, or click to take it down.')}
+                </p>
+                <Link
+                  href={ctaLink || '/shop'}
+                  className="inline-block self-start bg-terracotta px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon"
+                >
+                  {ctaText || 'Shop Collection'}
+                </Link>
+              </div>
+            );
+          }
 
-        if (custom) {
+          if (custom) {
+            return (
+              <div key={custom.id} className="flex flex-col gap-2 border-t border-charcoal pt-4">
+                <div className="flex items-baseline justify-between gap-4">
+                  <p className="text-[11px] font-medium uppercase tracking-widest text-charcoal/60 tabular-nums">
+                    {String(context.index + 1).padStart(2, '0')} / {total}
+                  </p>
+                  {custom.priceText && (
+                    <p className="text-sm font-semibold text-charcoal">{custom.priceText}</p>
+                  )}
+                </div>
+                <p className="font-serif text-lg font-medium leading-snug text-charcoal">
+                  {custom.name || 'Featured Piece'}{' '}
+                  {custom.categoryName && (
+                    <span className="font-sans text-xs font-normal text-charcoal/60">
+                      — {custom.categoryName}
+                    </span>
+                  )}
+                </p>
+                <div className="mt-2 flex items-center gap-5">
+                  <button
+                    type="button"
+                    onClick={context.open}
+                    className="text-xs font-semibold uppercase tracking-widest text-terracotta underline underline-offset-4 hover:text-maroon"
+                  >
+                    Take it down
+                  </button>
+                  <Link
+                    href={custom.link || '/shop'}
+                    className="text-xs font-semibold uppercase tracking-widest text-charcoal/70 hover:text-charcoal"
+                  >
+                    Explore &rarr;
+                  </Link>
+                </div>
+              </div>
+            );
+          }
+
           return (
-            <div key={custom.id} className="flex flex-col gap-2 border-t border-charcoal pt-4">
+            <div key={product!.id} className="flex flex-col gap-2 border-t border-charcoal pt-4">
               <div className="flex items-baseline justify-between gap-4">
                 <p className="text-[11px] font-medium uppercase tracking-widest text-charcoal/60 tabular-nums">
                   {String(context.index + 1).padStart(2, '0')} / {total}
                 </p>
-                {custom.priceText && (
-                  <p className="text-sm font-semibold text-charcoal">{custom.priceText}</p>
-                )}
+                <div className="flex items-baseline gap-2">
+                  <p className="text-sm font-semibold text-charcoal tabular-nums">
+                    {formatNPR(product!.effectivePriceNpr)}
+                  </p>
+                  {product!.hasActiveOffer && (
+                    <p className="text-xs text-charcoal/45 line-through tabular-nums">
+                      {formatNPR(product!.regularPriceNpr)}
+                    </p>
+                  )}
+                </div>
               </div>
               <p className="font-serif text-lg font-medium leading-snug text-charcoal">
-                {custom.name || 'Featured Piece'}{' '}
-                {custom.categoryName && (
-                  <span className="font-sans text-xs font-normal text-charcoal/60">
-                    — {custom.categoryName}
-                  </span>
-                )}
+                {product!.name}{' '}
+                <span className="font-sans text-xs font-normal text-charcoal/60">
+                  — {product!.category.name}
+                </span>
               </p>
               <div className="mt-2 flex items-center gap-5">
                 <button
@@ -222,62 +383,91 @@ export function MatinaRailHero({
                   Take it down
                 </button>
                 <Link
-                  href={custom.link || '/shop'}
+                  href={`/product/${product!.slug}`}
                   className="text-xs font-semibold uppercase tracking-widest text-charcoal/70 hover:text-charcoal"
                 >
-                  Explore &rarr;
+                  View Product &rarr;
                 </Link>
               </div>
             </div>
           );
-        }
-
-        return (
-          <div key={product!.id} className="flex flex-col gap-2 border-t border-charcoal pt-4">
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="text-[11px] font-medium uppercase tracking-widest text-charcoal/60 tabular-nums">
-                {String(context.index + 1).padStart(2, '0')} / {total}
-              </p>
-              <div className="flex items-baseline gap-2">
-                <p className="text-sm font-semibold text-charcoal tabular-nums">
-                  {formatNPR(product!.effectivePriceNpr)}
-                </p>
-                {product!.hasActiveOffer && (
-                  <p className="text-xs text-charcoal/45 line-through tabular-nums">
-                    {formatNPR(product!.regularPriceNpr)}
+        }}
+        renderDetail={(item, context) => {
+          const product = byId.get(item.id);
+          const custom = customById.get(item.id);
+          if (!product && !custom) return null;
+          if (custom) {
+            return (
+              <div className="mx-auto flex w-full max-w-sm flex-col gap-5 text-left md:mx-0">
+                <div className="flex flex-col gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-charcoal/60">
+                    On the rail &middot;{' '}
+                    <span className="tabular-nums">
+                      {context.index + 1} of {context.total}
+                    </span>
                   </p>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3
+                      id={context.titleId}
+                      className="font-serif text-2xl font-medium leading-tight text-charcoal sm:text-3xl"
+                    >
+                      {custom.name || 'Featured Piece'}
+                    </h3>
+                    {custom.priceText && (
+                      <p className="shrink-0 text-lg font-semibold text-charcoal">
+                        {custom.priceText}
+                      </p>
+                    )}
+                  </div>
+                  {custom.categoryName && (
+                    <p className="text-xs uppercase tracking-wider text-charcoal/60">
+                      {custom.categoryName}
+                    </p>
+                  )}
+                </div>
+                {context.hasBack && (
+                  <div role="group" aria-label="View" className="flex gap-6">
+                    {(['front', 'back'] as const).map((face) => (
+                      <button
+                        key={face}
+                        type="button"
+                        aria-pressed={context.side === face}
+                        onClick={() => context.turnTo(face)}
+                        className={`relative pb-1.5 text-xs font-semibold uppercase tracking-widest transition-colors ${
+                          context.side === face ? 'text-charcoal' : 'text-charcoal/50 hover:text-charcoal'
+                        }`}
+                      >
+                        {face === 'front' ? 'Front' : 'Back'}
+                        <span
+                          aria-hidden="true"
+                          className={`absolute inset-x-0 bottom-0 h-px origin-left bg-charcoal transition-transform duration-300 ${
+                            context.side === face ? 'scale-x-100' : 'scale-x-0'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
                 )}
+                <div className="flex flex-col gap-3 pt-2">
+                  <Link
+                    href={custom.link || '/shop'}
+                    onClick={context.close}
+                    className="w-full bg-terracotta py-3 text-center text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon"
+                  >
+                    Shop Collection
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={context.close}
+                    className="text-xs font-medium uppercase tracking-wider text-charcoal/65 hover:text-charcoal"
+                  >
+                    Back to the rail
+                  </button>
+                </div>
               </div>
-            </div>
-            <p className="font-serif text-lg font-medium leading-snug text-charcoal">
-              {product!.name}{' '}
-              <span className="font-sans text-xs font-normal text-charcoal/60">
-                — {product!.category.name}
-              </span>
-            </p>
-            <div className="mt-2 flex items-center gap-5">
-              <button
-                type="button"
-                onClick={context.open}
-                className="text-xs font-semibold uppercase tracking-widest text-terracotta underline underline-offset-4 hover:text-maroon"
-              >
-                Take it down
-              </button>
-              <Link
-                href={`/product/${product!.slug}`}
-                className="text-xs font-semibold uppercase tracking-widest text-charcoal/70 hover:text-charcoal"
-              >
-                View Product &rarr;
-              </Link>
-            </div>
-          </div>
-        );
-      }}
-      renderDetail={(item, context) => {
-        const product = byId.get(item.id);
-        const custom = customById.get(item.id);
-        if (!product && !custom) return null;
-        if (custom) {
+            );
+          }
+
           return (
             <div className="mx-auto flex w-full max-w-sm flex-col gap-5 text-left md:mx-0">
               <div className="flex flex-col gap-2">
@@ -292,18 +482,17 @@ export function MatinaRailHero({
                     id={context.titleId}
                     className="font-serif text-2xl font-medium leading-tight text-charcoal sm:text-3xl"
                   >
-                    {custom.name || 'Featured Piece'}
+                    {product!.name}
                   </h3>
-                  {custom.priceText && (
-                    <p className="shrink-0 text-lg font-semibold text-charcoal">{custom.priceText}</p>
-                  )}
-                </div>
-                {custom.categoryName && (
-                  <p className="text-xs uppercase tracking-wider text-charcoal/60">
-                    {custom.categoryName}
+                  <p className="shrink-0 text-lg font-semibold text-charcoal tabular-nums">
+                    {formatNPR(product!.effectivePriceNpr)}
                   </p>
-                )}
+                </div>
+                <p className="text-xs uppercase tracking-wider text-charcoal/60">
+                  {product!.category.name}
+                </p>
               </div>
+
               {context.hasBack && (
                 <div role="group" aria-label="View" className="flex gap-6">
                   {(['front', 'back'] as const).map((face) => (
@@ -313,7 +502,9 @@ export function MatinaRailHero({
                       aria-pressed={context.side === face}
                       onClick={() => context.turnTo(face)}
                       className={`relative pb-1.5 text-xs font-semibold uppercase tracking-widest transition-colors ${
-                        context.side === face ? 'text-charcoal' : 'text-charcoal/50 hover:text-charcoal'
+                        context.side === face
+                          ? 'text-charcoal'
+                          : 'text-charcoal/50 hover:text-charcoal'
                       }`}
                     >
                       {face === 'front' ? 'Front' : 'Back'}
@@ -327,109 +518,258 @@ export function MatinaRailHero({
                   ))}
                 </div>
               )}
-              <div className="flex flex-col gap-3 pt-2">
+
+              {product!.colours && product!.colours.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-charcoal/60">Colours:</span>
+                  {product!.colours.map((c) => (
+                    <span
+                      key={c.name}
+                      title={c.name}
+                      className="inline-block h-4 w-4 rounded-full border border-charcoal/20"
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5 pt-2">
                 <Link
-                  href={custom.link || '/shop'}
+                  href={`/product/${product!.slug}`}
                   onClick={context.close}
                   className="w-full bg-terracotta py-3 text-center text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon"
                 >
-                  Shop Collection
+                  Select Size &amp; Buy
                 </Link>
                 <button
                   type="button"
+                  onClick={() => {
+                    void addEntryToRailBasket(product!.id);
+                    context.close();
+                    setBasketOpen(true);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-2 border border-charcoal bg-ivory/70 py-2.5 text-xs font-semibold uppercase tracking-widest text-charcoal transition-colors hover:bg-charcoal hover:text-ivory"
+                >
+                  <ShoppingBasket className="h-3.5 w-3.5" />
+                  Put in Rail Basket
+                </button>
+                <button
+                  type="button"
                   onClick={context.close}
-                  className="text-xs font-medium uppercase tracking-wider text-charcoal/65 hover:text-charcoal"
+                  className="pt-1 text-xs font-medium uppercase tracking-wider text-charcoal/65 hover:text-charcoal"
                 >
                   Back to the rail
                 </button>
               </div>
             </div>
           );
-        }
-        return (
-          <div className="mx-auto flex w-full max-w-sm flex-col gap-5 text-left md:mx-0">
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-charcoal/60">
-                On the rail &middot;{' '}
-                <span className="tabular-nums">
-                  {context.index + 1} of {context.total}
+        }}
+      />
+
+      {/* Persistent Rail Basket Tray (Dashboard Selection Basket) */}
+      <div
+        ref={basketRef}
+        className={`fixed bottom-5 right-5 z-40 transition-all duration-300 ${
+          dragState.overBasket
+            ? 'scale-110'
+            : justDropped
+            ? 'scale-105'
+            : 'scale-100'
+        }`}
+      >
+        {basketOpen && (
+          <div className="mb-3 w-80 max-w-[calc(100vw-2.5rem)] border border-charcoal/15 bg-ivory/90 p-4 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between border-b border-cream pb-2.5">
+              <div className="flex items-center gap-2">
+                <ShoppingBasket className="h-4 w-4 text-terracotta" />
+                <span className="text-xs font-semibold uppercase tracking-widest text-charcoal">
+                  Rail Basket ({basketItems.length})
                 </span>
-              </p>
-              <div className="flex items-baseline justify-between gap-4">
-                <h3
-                  id={context.titleId}
-                  className="font-serif text-2xl font-medium leading-tight text-charcoal sm:text-3xl"
-                >
-                  {product!.name}
-                </h3>
-                <p className="shrink-0 text-lg font-semibold text-charcoal tabular-nums">
-                  {formatNPR(product!.effectivePriceNpr)}
-                </p>
               </div>
-              <p className="text-xs uppercase tracking-wider text-charcoal/60">
-                {product!.category.name}
-              </p>
-            </div>
-
-            {context.hasBack && (
-              <div role="group" aria-label="View" className="flex gap-6">
-                {(['front', 'back'] as const).map((face) => (
-                  <button
-                    key={face}
-                    type="button"
-                    aria-pressed={context.side === face}
-                    onClick={() => context.turnTo(face)}
-                    className={`relative pb-1.5 text-xs font-semibold uppercase tracking-widest transition-colors ${
-                      context.side === face
-                        ? 'text-charcoal'
-                        : 'text-charcoal/50 hover:text-charcoal'
-                    }`}
-                  >
-                    {face === 'front' ? 'Front' : 'Back'}
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-0 bottom-0 h-px origin-left bg-charcoal transition-transform duration-300 ${
-                        context.side === face ? 'scale-x-100' : 'scale-x-0'
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {product!.colours && product!.colours.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-charcoal/60">Colours:</span>
-                {product!.colours.map((c) => (
-                  <span
-                    key={c.name}
-                    title={c.name}
-                    className="inline-block h-4 w-4 rounded-full border border-charcoal/20"
-                    style={{ backgroundColor: c.hex }}
-                  />
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-col gap-3 pt-2">
-              <Link
-                href={`/product/${product!.slug}`}
-                onClick={context.close}
-                className="w-full bg-terracotta py-3 text-center text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon"
-              >
-                Select Size &amp; Buy
-              </Link>
               <button
                 type="button"
-                onClick={context.close}
-                className="text-xs font-medium uppercase tracking-wider text-charcoal/65 hover:text-charcoal"
+                onClick={() => setBasketOpen(false)}
+                aria-label="Close rail basket"
+                className="text-charcoal/60 hover:text-charcoal"
               >
-                Back to the rail
+                <X className="h-4 w-4" />
               </button>
             </div>
+
+            {basketItems.length === 0 ? (
+              <p className="py-6 text-center text-xs text-charcoal/60">
+                Drag any piece down from the rail into this basket, then choose your size to add to bag.
+              </p>
+            ) : (
+              <div className="mt-3 max-h-72 space-y-3 overflow-y-auto pr-1">
+                {basketItems.map((entry) => {
+                  const p = entry.product;
+                  const c = entry.custom;
+                  const variants = p ? variantsBySlug[p.slug] || [] : [];
+                  const colours = Array.from(
+                    new Map(variants.map((v) => [v.colourName, v.colourHex])).entries()
+                  );
+                  const sizes = variants.filter(
+                    (v) => !entry.selectedColour || v.colourName === entry.selectedColour
+                  );
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex gap-3 border-b border-cream pb-3 last:border-0 last:pb-0"
+                    >
+                      {(p?.imageUrl || c?.imageUrl) && (
+                        <img
+                          src={p?.imageUrl || c?.imageUrl}
+                          alt={p?.name || c?.name || ''}
+                          className="h-16 w-12 shrink-0 object-contain"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="truncate font-serif text-sm font-medium text-charcoal">
+                            {p?.name || c?.name}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBasketItems((prev) => prev.filter((i) => i.id !== entry.id))
+                            }
+                            aria-label="Remove from rail basket"
+                            className="text-charcoal/40 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-xs font-semibold text-charcoal/80">
+                          {p ? formatNPR(p.effectivePriceNpr) : c?.priceText || ''}
+                        </p>
+
+                        {p && variants.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {colours.length > 0 && (
+                              <select
+                                value={entry.selectedColour || ''}
+                                onChange={(e) => {
+                                  const nextCol = e.target.value;
+                                  const firstSize =
+                                    variants.find((v) => v.colourName === nextCol)?.size || '';
+                                  setBasketItems((prev) =>
+                                    prev.map((item) =>
+                                      item.id === entry.id
+                                        ? {
+                                            ...item,
+                                            selectedColour: nextCol,
+                                            selectedSize: firstSize,
+                                            addedToBag: false,
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="border border-cream bg-white px-1.5 py-1 text-[11px]"
+                              >
+                                {colours.map(([name]) => (
+                                  <option key={name} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {sizes.length > 0 && (
+                              <select
+                                value={entry.selectedSize || ''}
+                                onChange={(e) =>
+                                  setBasketItems((prev) =>
+                                    prev.map((item) =>
+                                      item.id === entry.id
+                                        ? {
+                                            ...item,
+                                            selectedSize: e.target.value,
+                                            addedToBag: false,
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className="border border-cream bg-white px-1.5 py-1 text-[11px]"
+                              >
+                                {sizes.map((v) => (
+                                  <option
+                                    key={v.id}
+                                    value={v.size}
+                                    disabled={v.availableQty <= 0}
+                                  >
+                                    {v.size}
+                                    {v.availableQty <= 0 ? ' (Out)' : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        )}
+
+                        {p ? (
+                          <button
+                            type="button"
+                            disabled={addingId === entry.id}
+                            onClick={() => void handleAddBasketEntryToBag(entry)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
+                              entry.addedToBag
+                                ? 'bg-emerald-700 text-ivory'
+                                : 'bg-terracotta text-ivory hover:bg-maroon'
+                            }`}
+                          >
+                            {entry.addedToBag ? (
+                              <>
+                                <Check className="h-3 w-3" /> Added to Bag
+                              </>
+                            ) : addingId === entry.id ? (
+                              'Adding...'
+                            ) : (
+                              <>
+                                <ShoppingBag className="h-3 w-3" /> Add to Bag
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <Link
+                            href={c?.link || '/shop'}
+                            className="inline-block text-[11px] font-semibold uppercase tracking-wider text-terracotta hover:underline"
+                          >
+                            View Piece &rarr;
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        );
-      }}
-    />
+        )}
+
+        <button
+          type="button"
+          onClick={() => setBasketOpen((v) => !v)}
+          className={`flex items-center gap-2.5 rounded-full border px-4 py-2.5 text-xs font-semibold uppercase tracking-widest shadow-lg backdrop-blur-md transition-all ${
+            dragState.overBasket
+              ? 'border-terracotta bg-terracotta text-ivory ring-4 ring-terracotta/30'
+              : dragState.active
+              ? 'border-terracotta bg-ivory/90 text-terracotta ring-2 ring-terracotta/25'
+              : 'border-charcoal/15 bg-ivory/85 text-charcoal hover:border-charcoal'
+          }`}
+        >
+          <ShoppingBasket className="h-4 w-4" />
+          <span>
+            {dragState.overBasket
+              ? 'Drop in Basket'
+              : dragState.active
+              ? 'Drag here for Basket'
+              : `Rail Basket (${basketItems.length})`}
+          </span>
+        </button>
+      </div>
+    </div>
   );
 }
