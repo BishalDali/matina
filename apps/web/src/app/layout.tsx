@@ -27,12 +27,25 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${serif.variable} ${sans.variable}`}>
-      <body className="flex min-h-screen flex-col bg-ivory font-sans text-charcoal antialiased">
+      <body className="relative flex min-h-screen flex-col bg-ivory font-sans text-charcoal antialiased">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden"
+        >
+          <img
+            src="/images/temples-bg.jpg"
+            alt=""
+            className="h-full w-full object-cover object-right-bottom opacity-90 mix-blend-multiply"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-transparent via-ivory/15 to-ivory/50" />
+        </div>
         <CustomerAuthProvider>
           <CartProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-            <Footer />
+            <div className="relative z-10 flex min-h-screen flex-col">
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+            </div>
           </CartProvider>
         </CustomerAuthProvider>
       </body>

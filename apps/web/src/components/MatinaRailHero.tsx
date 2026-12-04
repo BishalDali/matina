@@ -294,7 +294,7 @@ export function MatinaRailHero({
         onDragStateChange={setDragState}
         onDropToBasket={handleDropToBasket}
         labels={{ front: 'Front', back: 'Back', close: 'Back to the rail', show: 'Show' }}
-        className="relative flex flex-col border-b border-cream bg-stone/40 pt-4 md:min-h-[82vh] md:justify-center"
+        className="relative flex flex-col border-b border-cream bg-transparent pt-4 md:min-h-[82vh] md:justify-center"
         backdrop={<StudioLight />}
         header={
           <div className="relative z-10 mx-auto flex w-full max-w-7xl items-baseline justify-between gap-6 px-4 pt-4 sm:px-6 lg:px-8">

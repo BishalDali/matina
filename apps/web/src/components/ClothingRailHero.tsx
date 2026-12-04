@@ -1213,7 +1213,7 @@ export function ClothingRailHero({
       data-mode={size.carousel ? "carousel" : "rail"}
       data-active={active ?? ""}
       aria-roledescription="clothing rail"
-      className={`relative w-full overflow-x-clip bg-ivory text-charcoal ${className ?? ""}`}
+      className={`relative w-full overflow-x-clip bg-transparent text-charcoal ${className ?? ""}`}
     >
       <Defs uid={uid} />
       {backdrop ?? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "radial-gradient(120% 70% at 18% 0%, color-mix(in oklab, rgb(28 25 23) 7%, transparent), transparent 62%), linear-gradient(to bottom, transparent 55%, color-mix(in oklab, rgb(28 25 23) 5%, transparent))" }} />}
