@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, ShoppingBag, ShoppingBasket, Trash2, X } from 'lucide-react';
+import { ArrowDown, Check, RotateCcw, ShoppingBag, ShoppingBasket, X } from 'lucide-react';
 import { formatNPR } from '@matina/shared';
 import { apiFetch } from '@/lib/api';
 import { useCart } from './CartContext';
@@ -301,9 +301,16 @@ export function MatinaRailHero({
             <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
               {eyebrow}
             </p>
-            <p className="hidden text-[11px] font-medium uppercase tracking-[0.2em] text-charcoal/60 sm:block">
-              <span className="tabular-nums">{total}</span> pieces on the rail
-            </p>
+            <div className="hidden items-center gap-4 text-[11px] font-medium uppercase tracking-[0.18em] text-charcoal/60 sm:flex">
+              <span className="inline-flex items-center gap-1 text-terracotta/90">
+                <ArrowDown className="h-3 w-3" />
+                Drag any piece to Basket
+              </span>
+              <span aria-hidden="true">&middot;</span>
+              <span>
+                <span className="tabular-nums">{total}</span> pieces on the rail
+              </span>
+            </div>
           </div>
         }
         aside={
@@ -652,10 +659,11 @@ export function MatinaRailHero({
                             onClick={() =>
                               setBasketItems((prev) => prev.filter((i) => i.id !== entry.id))
                             }
-                            aria-label="Remove from rail basket"
-                            className="text-charcoal/40 hover:text-red-600"
+                            aria-label="Return to rail"
+                            title="Return to rail"
+                            className="text-charcoal/45 hover:text-terracotta"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <RotateCcw className="h-3.5 w-3.5" />
                           </button>
                         </div>
                         <p className="text-xs font-semibold text-charcoal/80">
@@ -763,6 +771,54 @@ export function MatinaRailHero({
                 })}
               </div>
             )}
+
+            {basketItems.length > 0 && (
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-cream pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBasketItems([]);
+                    if (basketRef.current) {
+                      basketRef.current.animate(
+                        [
+                          { transform: 'scale(1)' },
+                          { transform: 'scale(0.94, 1.06) translateY(-4px)', offset: 0.4 },
+                          { transform: 'scale(1)' },
+                        ],
+                        { duration: 380, easing: 'cubic-bezier(.22,.85,.3,1)' }
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 border border-charcoal/25 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-charcoal hover:border-charcoal hover:bg-stone/40"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Send All to Rail
+                </button>
+                {basketItems.some((e) => e.product && !e.addedToBag) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      for (const entry of basketItems) {
+                        if (entry.product && !entry.addedToBag) {
+                          await handleAddBasketEntryToBag(entry);
+                        }
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-charcoal px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-ivory hover:bg-terracotta"
+                  >
+                    <ShoppingBag className="h-3 w-3" />
+                    Add All to Bag
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {basketItems.length === 0 && !basketOpen && !dragState.active && (
+          <div className="mb-1 flex items-center gap-1 rounded-full border border-charcoal/10 bg-ivory/90 px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-charcoal/75 shadow-sm backdrop-blur-sm">
+            <ArrowDown className="h-2.5 w-2.5 text-terracotta" />
+            <span>Drag products here</span>
           </div>
         )}
 
