@@ -50,10 +50,13 @@ export function HangingEvilEye() {
     s.last = now;
 
     if (!s.dragging) {
-      const k = 165;
-      const damp = 9.5;
-      const ax = -k * s.x - damp * s.vx;
-      const ay = -k * s.y - damp * s.vy;
+      // Gravity pendulum swing on X + elastic cord snap-back on Y
+      const kX = 46;
+      const dampX = 2.4;
+      const kY = 210;
+      const dampY = 14;
+      const ax = -kX * s.x - dampX * s.vx;
+      const ay = -kY * s.y - dampY * s.vy;
       s.vx += ax * dt;
       s.vy += ay * dt;
       s.x += s.vx * dt;
@@ -64,10 +67,10 @@ export function HangingEvilEye() {
 
     const moving =
       s.dragging ||
-      Math.abs(s.x) > 0.1 ||
-      Math.abs(s.y) > 0.1 ||
-      Math.abs(s.vx) > 0.5 ||
-      Math.abs(s.vy) > 0.5;
+      Math.abs(s.x) > 0.08 ||
+      Math.abs(s.y) > 0.08 ||
+      Math.abs(s.vx) > 0.25 ||
+      Math.abs(s.vy) > 0.25;
 
     if (moving) {
       s.raf = requestAnimationFrame(step);
@@ -177,6 +180,13 @@ export function HangingEvilEye() {
         onPointerCancel={(e) => {
           const s = state.current;
           if (s.pointerId !== e.pointerId) return;
+          s.dragging = false;
+          s.pointerId = -1;
+          kick();
+        }}
+        onLostPointerCapture={() => {
+          const s = state.current;
+          if (!s.dragging) return;
           s.dragging = false;
           s.pointerId = -1;
           kick();
