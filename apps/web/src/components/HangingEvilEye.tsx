@@ -33,14 +33,14 @@ export function HangingEvilEye() {
 
     if (cordRef.current) {
       cordRef.current.setAttribute('x2', endX.toFixed(2));
-      cordRef.current.setAttribute('y2', (endY + 3).toFixed(2));
+      cordRef.current.setAttribute('y2', (endY + 1).toFixed(2));
     }
     if (cordHighlightRef.current) {
       cordHighlightRef.current.setAttribute('x2', endX.toFixed(2));
-      cordHighlightRef.current.setAttribute('y2', (endY + 3).toFixed(2));
+      cordHighlightRef.current.setAttribute('y2', (endY + 1).toFixed(2));
     }
     if (charmRef.current) {
-      charmRef.current.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) rotate(${(-angleDeg * 0.85).toFixed(2)}deg)`;
+      charmRef.current.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) rotate(${(-angleDeg * 0.65).toFixed(2)}deg)`;
     }
   };
 
@@ -198,8 +198,8 @@ export function HangingEvilEye() {
             kick();
           }
         }}
-        className="relative z-30 mt-[10px] cursor-grab touch-none outline-none active:cursor-grabbing"
-        style={{ transformOrigin: '50% -10px' }}
+        className="relative z-30 mt-[14px] cursor-grab touch-none outline-none active:cursor-grabbing"
+        style={{ transformOrigin: '50% 0%' }}
       >
         <img
           src="/images/evil-eye.png"
