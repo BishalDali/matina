@@ -193,6 +193,7 @@ function ProtectedRoutes() {
                 { key: 'slug', label: 'Slug', required: true },
                 { key: 'coverImageUrl', label: 'Cover Image', type: 'image', recommendedSize: '1400 × 800 px' },
                 { key: 'excerpt', label: 'Excerpt' },
+                { key: 'contentJson.body', label: 'Page Content (Rich Text / HTML)', type: 'richtext' },
               ]}
             />
           }

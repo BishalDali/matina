@@ -2,14 +2,30 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Edit2, Trash2 } from 'lucide-react';
 import { adminFetch } from '../lib/api';
 import { ImageUploader } from '../components/ImageUploader';
+import { RichTextEditor } from '../components/RichTextEditor';
 
 interface FieldDef {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'checkbox' | 'select' | 'image';
+  type?: 'text' | 'number' | 'checkbox' | 'select' | 'image' | 'richtext';
   options?: string[];
   required?: boolean;
   recommendedSize?: string;
+}
+
+function getNestedValue(obj: Record<string, any>, path: string): any {
+  return path.split('.').reduce((acc, part) => (acc && typeof acc === 'object' ? acc[part] : undefined), obj);
+}
+
+function setNestedValue(obj: Record<string, any>, path: string, value: any) {
+  const parts = path.split('.');
+  let cursor = obj;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const p = parts[i];
+    if (!cursor[p] || typeof cursor[p] !== 'object') cursor[p] = {};
+    cursor = cursor[p];
+  }
+  cursor[parts[parts.length - 1]] = value;
 }
 
 export function CrudResourcePage({
@@ -57,7 +73,7 @@ export function CrudResourcePage({
     setEditingId(row.id);
     const initial: Record<string, any> = {};
     for (const f of createFields || []) {
-      initial[f.key] = row[f.key] ?? '';
+      initial[f.key] = (f.key.includes('.') ? getNestedValue(row, f.key) : row[f.key]) ?? '';
     }
     setForm(initial);
     setShowModal(true);
@@ -70,7 +86,12 @@ export function CrudResourcePage({
       const val = form[f.key];
       if (editingId && f.key === 'password' && !val) continue;
       if (val !== undefined) {
-        payload[f.key] = val === '' && !f.required ? null : val;
+        const normalized = val === '' && !f.required ? null : val;
+        if (f.key.includes('.')) {
+          setNestedValue(payload, f.key, normalized);
+        } else {
+          payload[f.key] = normalized;
+        }
       }
     }
 
@@ -202,7 +223,7 @@ export function CrudResourcePage({
 
       {showModal && createFields && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className={`max-h-[92vh] w-full overflow-y-auto bg-white p-6 shadow-xl ${previewType ? 'max-w-3xl' : 'max-w-md'}`}>
+          <div className={`max-h-[92vh] w-full overflow-y-auto bg-white p-6 shadow-xl ${previewType ? 'max-w-3xl' : createFields.some((f) => f.type === 'richtext') ? 'max-w-2xl' : 'max-w-md'}`}>
             <div className="flex justify-between border-b pb-2">
               <h2 className="text-lg font-semibold">
                 {editingId ? `Edit ${title}` : `Add ${title}`}
@@ -214,7 +235,15 @@ export function CrudResourcePage({
               <form onSubmit={handleSave} className="space-y-4">
                 {createFields.map((f) => (
                   <div key={f.key}>
-                    {f.type === 'image' ? (
+                    {f.type === 'richtext' ? (
+                      <>
+                        <label className="mb-1 block text-xs font-semibold uppercase">{f.label}</label>
+                        <RichTextEditor
+                          value={form[f.key] ?? ''}
+                          onChange={(html) => setForm({ ...form, [f.key]: html })}
+                        />
+                      </>
+                    ) : f.type === 'image' ? (
                       <ImageUploader
                         label={f.label}
                         required={f.required}

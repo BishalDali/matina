@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { adminFetch } from '../lib/api';
+import { RichTextEditor } from '../components/RichTextEditor';
 
 interface SectionRow {
   id: string;
@@ -164,8 +165,10 @@ export function SectionsPage() {
                 {editing.sectionType === 'brand_story' && (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold uppercase">Story Copy</label>
-                      <textarea rows={3} value={bodyText} onChange={(e) => setBodyText(e.target.value)} className="mt-1 w-full border px-3 py-2 text-sm" />
+                      <label className="mb-1 block text-xs font-semibold uppercase">
+                        Story Copy (Rich Text / HTML)
+                      </label>
+                      <RichTextEditor value={bodyText} onChange={setBodyText} />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <input value={ctaText} onChange={(e) => setCtaText(e.target.value)} placeholder="CTA Label" className="border px-3 py-2 text-xs" />
@@ -185,7 +188,12 @@ export function SectionsPage() {
                 </p>
                 <h3 className="mt-3 font-serif text-3xl text-charcoal">{title || 'Section Title'}</h3>
                 {subtitle && <p className="mt-1 text-xs text-charcoal/70">{subtitle}</p>}
-                {bodyText && <p className="mt-4 text-xs leading-relaxed text-charcoal/80">{bodyText}</p>}
+                {bodyText && (
+                  <div
+                    className="mt-4 text-xs leading-relaxed text-charcoal/80 [&_a]:text-terracotta [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-terracotta [&_blockquote]:pl-3 [&_blockquote]:italic [&_h2]:mt-3 [&_h2]:font-serif [&_h2]:text-lg [&_h3]:mt-2 [&_h3]:font-serif [&_h3]:text-base [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
+                    dangerouslySetInnerHTML={{ __html: bodyText }}
+                  />
+                )}
                 {ctaText && (
                   <span className="mt-5 inline-block border border-charcoal px-5 py-2 text-[10px] font-semibold uppercase tracking-widest text-charcoal">
                     {ctaText}
