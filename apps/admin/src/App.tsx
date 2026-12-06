@@ -174,6 +174,32 @@ function ProtectedRoutes() {
           }
         />
         <Route
+          path="/reviews"
+          element={
+            <CrudResourcePage
+              title="Customer Reviews"
+              endpoint="/admin/reviews"
+              columns={[
+                { key: 'avatarUrl', label: 'Avatar', isImage: true },
+                { key: 'authorName', label: 'Customer' },
+                { key: 'itemLabel', label: 'Item / Order' },
+                { key: 'rating', label: 'Rating' },
+                { key: 'quote', label: 'Review' },
+                { key: 'isActive', label: 'Active' },
+              ]}
+              toggleField={{ key: 'isActive', label: 'Active' }}
+              createFields={[
+                { key: 'authorName', label: 'Customer Name', required: true },
+                { key: 'itemLabel', label: 'Product / Order Label' },
+                { key: 'avatarUrl', label: 'Avatar Photo (Optional)', type: 'image', recommendedSize: '200 × 200 px' },
+                { key: 'rating', label: 'Rating (1-5)', type: 'number', required: true },
+                { key: 'quote', label: 'Review Text', required: true },
+                { key: 'displayOrder', label: 'Display Order', type: 'number' },
+              ]}
+            />
+          }
+        />
+        <Route
           path="/pages"
           element={
             <CrudResourcePage

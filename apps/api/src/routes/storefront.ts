@@ -125,6 +125,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
       instagramPosts,
       announcementSetting,
       heroRailSetting,
+      reviews,
     ] = await Promise.all([
       prisma.homepageSection.findMany({
         where: { isVisible: true },
@@ -164,6 +165,11 @@ storefrontRouter.get('/home', async (_req, res, next) => {
       }),
       prisma.siteSetting.findUnique({ where: { key: 'announcement_bar' } }),
       prisma.siteSetting.findUnique({ where: { key: 'hero_rail' } }),
+      prisma.customerReview.findMany({
+        where: { isActive: true },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+        take: 20,
+      }),
     ]);
 
     const featuredProducts =
@@ -191,6 +197,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
       collections,
       featuredProducts: featuredProducts.map(formatProductCard),
       instagramPosts,
+      reviews,
     });
   } catch (err) {
     next(err);

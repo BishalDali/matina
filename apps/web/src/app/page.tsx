@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { ProductCard, ProductCardProps } from '@/components/ProductCard';
 import { MatinaRailHero, CustomRailItem } from '@/components/MatinaRailHero';
+import { ReviewsMarquee, CustomerReviewItem } from '@/components/ReviewsMarquee';
 
 interface HomeResponse {
   heroRail?: {
@@ -60,6 +61,7 @@ interface HomeResponse {
     permalink: string;
     caption: string | null;
   }>;
+  reviews?: CustomerReviewItem[];
 }
 
 export default async function HomePage() {
@@ -365,6 +367,7 @@ export default async function HomePage() {
             return null;
         }
       })}
+      <ReviewsMarquee reviews={data?.reviews} />
     </div>
   );
 }

@@ -476,6 +476,63 @@ adminOperationsRouter.delete('/instagram/:id', requirePermission('instagram:writ
   }
 });
 
+// Customer Reviews
+adminOperationsRouter.get('/reviews', requirePermission('sections:read'), async (_req, res, next) => {
+  try {
+    res.json(
+      await prisma.customerReview.findMany({
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.post('/reviews', requirePermission('sections:write'), async (req, res, next) => {
+  try {
+    const data = req.body;
+    res.status(201).json(
+      await prisma.customerReview.create({
+        data: {
+          ...data,
+          rating: data.rating ? Number(data.rating) : 5,
+          displayOrder: data.displayOrder ? Number(data.displayOrder) : 0,
+        },
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.patch('/reviews/:id', requirePermission('sections:write'), async (req, res, next) => {
+  try {
+    const data = req.body;
+    res.json(
+      await prisma.customerReview.update({
+        where: { id: req.params.id },
+        data: {
+          ...data,
+          ...(data.rating !== undefined ? { rating: Number(data.rating) } : {}),
+          ...(data.displayOrder !== undefined ? { displayOrder: Number(data.displayOrder) } : {}),
+        },
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.delete('/reviews/:id', requirePermission('sections:write'), async (req, res, next) => {
+  try {
+    await prisma.customerReview.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 adminOperationsRouter.get('/customers', requirePermission('customers:read'), async (_req, res, next) => {
   try {
     const customers = await prisma.customer.findMany({

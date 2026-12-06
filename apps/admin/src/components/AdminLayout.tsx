@@ -18,6 +18,7 @@ import {
   Settings,
   LogOut,
   Palette,
+  Star,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
@@ -35,6 +36,7 @@ const NAV_ITEMS = [
   { to: '/banners', label: 'Banners & Sliders', icon: Image, perm: 'banners:read' },
   { to: '/sections', label: 'Homepage Sections', icon: LayoutTemplate, perm: 'sections:read' },
   { to: '/instagram', label: 'Instagram Feed', icon: Instagram, perm: 'instagram:read' },
+  { to: '/reviews', label: 'Customer Reviews', icon: Star, perm: 'sections:read' },
   { to: '/customers', label: 'Customers', icon: Users, perm: 'customers:read' },
   { to: '/shipping', label: 'Shipping Rules', icon: Truck, perm: '*' },
   { to: '/pages', label: 'Website Content', icon: FileText, perm: 'pages:read' },
