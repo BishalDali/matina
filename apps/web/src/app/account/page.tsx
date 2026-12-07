@@ -13,6 +13,7 @@ interface CustomerOrder {
   totalNpr: number;
   paymentMethod: string;
   paymentStatus: string;
+  paymentProofUrl?: string | null;
   status: OrderStatus;
   trackingUrl?: string | null;
   createdAt: string;
@@ -30,6 +31,7 @@ export default function AccountPage() {
   const { customer, loading, logout } = useCustomerAuth();
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [expandedTrackingId, setExpandedTrackingId] = useState<string | null>(null);
+  const [expandedProofId, setExpandedProofId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !customer) {
@@ -110,13 +112,16 @@ export default function AccountPage() {
                       {expandedTrackingId === o.id ? 'Hide Tracking' : 'Track Delivery'}
                     </button>
                   )}
-                  {o.paymentMethod === 'FONEPAY' && o.paymentStatus !== 'paid' && o.status !== 'cancelled' && (
-                    <Link
-                      href={`/pay/fonepay/${o.orderNumber}`}
-                      className="bg-[#ce2027] px-3 py-1.5 text-xs font-semibold uppercase text-white"
+                  {o.paymentProofUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedProofId(expandedProofId === o.id ? null : o.id)
+                      }
+                      className="border border-charcoal px-3 py-1 text-xs font-semibold uppercase text-charcoal hover:bg-charcoal hover:text-ivory"
                     >
-                      Pay Now
-                    </Link>
+                      {expandedProofId === o.id ? 'Hide Payment Proof' : 'Payment Proof'}
+                    </button>
                   )}
                 </div>
               </div>
@@ -127,6 +132,30 @@ export default function AccountPage() {
                   </li>
                 ))}
               </ul>
+              {o.paymentProofUrl && expandedProofId === o.id && (
+                <div className="mt-4 border-t border-cream pt-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">
+                      Uploaded Payment Screenshot
+                    </span>
+                    <a
+                      href={o.paymentProofUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold uppercase tracking-wider text-terracotta hover:underline"
+                    >
+                      Open Full Image &nearr;
+                    </a>
+                  </div>
+                  <div className="overflow-hidden border border-cream bg-white p-2">
+                    <img
+                      src={o.paymentProofUrl}
+                      alt={`Payment proof for ${o.orderNumber}`}
+                      className="max-h-80 w-auto mx-auto object-contain"
+                    />
+                  </div>
+                </div>
+              )}
               {o.trackingUrl && expandedTrackingId === o.id && (
                 <div className="mt-4 border-t border-cream pt-4">
                   <div className="mb-2 flex items-center justify-between">

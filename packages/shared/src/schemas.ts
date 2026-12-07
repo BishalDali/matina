@@ -21,6 +21,7 @@ export const checkoutSchema = z.object({
   deliveryNotes: z.string().trim().max(500).optional().default(''),
   couponCode: z.string().trim().max(50).optional().default(''),
   paymentMethod: z.enum(['COD', 'FONEPAY']).optional().default('COD'),
+  paymentProofUrl: z.string().trim().max(1000).optional().or(z.literal('')),
   idempotencyKey: z.string().trim().min(8).max(128),
 });
 

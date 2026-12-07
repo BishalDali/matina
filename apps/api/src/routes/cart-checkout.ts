@@ -1,5 +1,8 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import {
   checkoutSchema,
@@ -24,6 +27,43 @@ const trackLimiter = rateLimit({
   max: 30,
   message: { error: 'Too many tracking attempts. Please try again later.' },
 });
+
+const proofUploadDir = path.resolve(
+  process.cwd(),
+  process.env.UPLOAD_DIR || 'uploads',
+  'payment-proofs'
+);
+fs.mkdirSync(proofUploadDir, { recursive: true });
+
+const proofUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, proofUploadDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.png';
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed for payment proof'));
+  },
+});
+
+cartCheckoutRouter.post(
+  '/checkout/upload-proof',
+  requireCustomerAuth,
+  proofUpload.single('file'),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No payment screenshot provided' });
+    }
+    const baseUrl = process.env.API_PUBLIC_URL || 'http://localhost:4000';
+    res.status(201).json({
+      url: `${baseUrl}/uploads/payment-proofs/${req.file.filename}`,
+    });
+  }
+);
 
 function getOrCreateSessionToken(req: Request, res: Response): string {
   const existing =
@@ -304,6 +344,11 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
   try {
     const token = getOrCreateSessionToken(req, res);
     const input = checkoutSchema.parse(req.body);
+    if (input.paymentMethod === 'FONEPAY' && !input.paymentProofUrl?.trim()) {
+      return res.status(400).json({
+        error: 'Please upload your Fonepay QR payment screenshot before placing your order.',
+      });
+    }
     const authCustomerId = req.customer!.sub;
 
     // Idempotency check to prevent duplicate order on repeated clicks
@@ -519,6 +564,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
           totalNpr,
           paymentMethod: input.paymentMethod,
           paymentStatus: 'pending',
+          paymentProofUrl: input.paymentProofUrl?.trim() || null,
           status: 'confirmed',
           idempotencyKey: input.idempotencyKey,
           items: { create: orderItemsData },
@@ -527,7 +573,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
               status: 'confirmed',
               note:
                 input.paymentMethod === 'FONEPAY'
-                  ? 'Order created — awaiting Checkout by Fonepay payment'
+                  ? 'Order placed via Fonepay QR — payment screenshot uploaded'
                   : 'Order placed via Cash on Delivery',
             },
           },

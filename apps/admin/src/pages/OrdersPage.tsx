@@ -19,6 +19,8 @@ interface OrderSummary {
   streetTole: string;
   totalNpr: number;
   status: OrderStatus;
+  paymentMethod?: string;
+  paymentProofUrl?: string | null;
   trackingUrl: string | null;
   internalNotes: string | null;
   createdAt: string;
@@ -171,6 +173,28 @@ export function OrdersPage() {
                 <strong>Address:</strong> {selected.streetTole}, Ward {selected.wardNo},{' '}
                 {selected.municipality}, {selected.district}, {selected.province}
               </p>
+              {selected.paymentProofUrl && (
+                <div className="mt-3 border border-emerald-200 bg-emerald-50/40 p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase text-emerald-900">
+                      Fonepay QR Payment Screenshot
+                    </span>
+                    <a
+                      href={selected.paymentProofUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold text-terracotta underline"
+                    >
+                      Open Full Image
+                    </a>
+                  </div>
+                  <img
+                    src={selected.paymentProofUrl}
+                    alt="Customer payment proof"
+                    className="max-h-56 w-auto border bg-white object-contain"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="mt-4 border-t pt-3">

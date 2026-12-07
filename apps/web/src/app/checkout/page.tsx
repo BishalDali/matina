@@ -9,7 +9,7 @@ import {
   formatNPR,
   isCodEligibleDistrict,
 } from '@matina/shared';
-import { apiFetch } from '@/lib/api';
+import { API_URL, apiFetch } from '@/lib/api';
 import { useCart } from '@/components/CartContext';
 import { useCustomerAuth } from '@/components/CustomerAuthContext';
 import {
@@ -38,13 +38,89 @@ export default function CheckoutPage() {
   const [couponError, setCouponError] = useState('');
 
   const [deliveryFeeNpr, setDeliveryFeeNpr] = useState(100);
+  const [paymentProofUrl, setPaymentProofUrl] = useState('');
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [proofError, setProofError] = useState('');
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [idempotencyKey] = useState(() =>
+  const [idempotencyKey, setIdempotencyKey] = useState(() =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('matina_checkout_draft');
+      if (raw) {
+        const draft = JSON.parse(raw);
+        if (draft.customerName) setCustomerName(draft.customerName);
+        if (draft.phone) setPhone(draft.phone);
+        if (draft.email) setEmail(draft.email);
+        if (draft.province) setProvince(draft.province);
+        if (draft.district) setDistrict(draft.district);
+        if (draft.municipality) setMunicipality(draft.municipality);
+        if (draft.wardNo) setWardNo(draft.wardNo);
+        if (draft.streetTole) setStreetTole(draft.streetTole);
+        if (draft.deliveryNotes) setDeliveryNotes(draft.deliveryNotes);
+        if (draft.paymentMethod === 'COD' || draft.paymentMethod === 'FONEPAY') {
+          setPaymentMethod(draft.paymentMethod);
+        }
+        if (draft.couponInput) setCouponInput(draft.couponInput);
+        if (draft.appliedCoupon) setAppliedCoupon(draft.appliedCoupon);
+        if (draft.paymentProofUrl) setPaymentProofUrl(draft.paymentProofUrl);
+        if (draft.idempotencyKey) setIdempotencyKey(draft.idempotencyKey);
+      }
+    } catch {
+      // ignore corrupted draft
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    try {
+      localStorage.setItem(
+        'matina_checkout_draft',
+        JSON.stringify({
+          customerName,
+          phone,
+          email,
+          province,
+          district,
+          municipality,
+          wardNo,
+          streetTole,
+          deliveryNotes,
+          paymentMethod,
+          couponInput,
+          appliedCoupon,
+          paymentProofUrl,
+          idempotencyKey,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    draftHydrated,
+    customerName,
+    phone,
+    email,
+    province,
+    district,
+    municipality,
+    wardNo,
+    streetTole,
+    deliveryNotes,
+    paymentMethod,
+    couponInput,
+    appliedCoupon,
+    paymentProofUrl,
+    idempotencyKey,
+  ]);
 
   useEffect(() => {
     if (customer) {
@@ -94,9 +170,37 @@ export default function CheckoutPage() {
   const discountNpr = appliedCoupon?.discountNpr ?? 0;
   const totalPayable = Math.max(0, cart.subtotalNpr - discountNpr + deliveryFeeNpr);
 
+  const handleProofUpload = async (file: File) => {
+    setProofError('');
+    setUploadingProof(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_URL}/checkout/upload-proof`, {
+        method: 'POST',
+        credentials: 'include',
+        body: fd,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to upload screenshot');
+      }
+      const data = (await res.json()) as { url: string };
+      setPaymentProofUrl(data.url);
+    } catch (err) {
+      setProofError(err instanceof Error ? err.message : 'Failed to upload screenshot');
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (paymentMethod === 'FONEPAY' && !paymentProofUrl) {
+      setSubmitError('Please scan the Fonepay QR and upload your payment screenshot before completing your order.');
+      return;
+    }
     setSubmitting(true);
     setSubmitError('');
 
@@ -115,15 +219,15 @@ export default function CheckoutPage() {
           deliveryNotes,
           couponCode: appliedCoupon?.code || '',
           paymentMethod,
+          paymentProofUrl: paymentMethod === 'FONEPAY' ? paymentProofUrl : '',
           idempotencyKey,
         }),
       });
+      try {
+        localStorage.removeItem('matina_checkout_draft');
+      } catch {}
       await refreshCart();
-      if (order.paymentMethod === 'FONEPAY') {
-        router.push(`/pay/fonepay/${order.orderNumber}`);
-      } else {
-        router.push(`/order-confirmation/${order.orderNumber}`);
-      }
+      router.push(`/order-confirmation/${order.orderNumber}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Could not place order');
       setSubmitting(false);
@@ -322,9 +426,91 @@ export default function CheckoutPage() {
                 <CheckoutByFonepayLockup />
               </div>
               <span className="hidden text-xs text-charcoal/65 sm:inline">
-                QR / Mobile Banking &amp; Wallets
+                Direct QR Payment + Screenshot
               </span>
             </label>
+
+            {paymentMethod === 'FONEPAY' && (
+              <div className="border border-[#CE2027]/30 bg-white p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream pb-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#CE2027]">
+                      Scan &amp; Pay via Fonepay QR
+                    </p>
+                    <p className="mt-0.5 text-xs text-charcoal/70">
+                      Scan with eSewa, Khalti, Fonepay, or any Mobile Banking app, then upload your payment screenshot below.
+                    </p>
+                  </div>
+                  <span className="bg-stone px-3 py-1 text-sm font-semibold text-charcoal">
+                    Pay {formatNPR(totalPayable)}
+                  </span>
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2 items-center">
+                  <div className="mx-auto w-full max-w-[240px] overflow-hidden border border-cream bg-white p-2 shadow-sm">
+                    <img
+                      src="/images/fonepay-qr.jpg"
+                      alt="Matina Clothing Fonepay QR"
+                      className="w-full h-auto object-contain"
+                    />
+                  </div>
+
+                  <div className="space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-charcoal">
+                      Upload Payment Screenshot *
+                    </p>
+                    {paymentProofUrl ? (
+                      <div className="space-y-2 border border-emerald-700/30 bg-emerald-50/50 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-emerald-900">
+                            Screenshot uploaded (saved)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentProofUrl('')}
+                            className="text-xs text-red-700 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <a
+                          href={paymentProofUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block overflow-hidden border border-cream bg-white"
+                        >
+                          <img
+                            src={paymentProofUrl}
+                            alt="Uploaded payment proof"
+                            className="max-h-44 w-full object-contain"
+                          />
+                        </a>
+                      </div>
+                    ) : (
+                      <label className="flex cursor-pointer flex-col items-center justify-center border-2 border-dashed border-charcoal/25 bg-ivory/60 px-4 py-6 text-center transition-colors hover:border-[#CE2027]">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-charcoal">
+                          {uploadingProof ? 'Uploading Screenshot...' : 'Click to Upload Payment Screenshot'}
+                        </span>
+                        <span className="mt-1 text-[11px] text-charcoal/60">
+                          PNG or JPG (saved automatically if you refresh)
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingProof}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleProofUpload(file);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                    {proofError && <p className="text-xs text-red-700">{proofError}</p>}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <label
               className={`flex items-center justify-between border p-4 transition-colors ${
@@ -432,7 +618,7 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || uploadingProof || (paymentMethod === 'FONEPAY' && !paymentProofUrl)}
             className={`mt-6 w-full py-3.5 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:opacity-50 ${
               paymentMethod === 'FONEPAY'
                 ? 'bg-[#CE2027] hover:bg-[#b01b21]'
@@ -442,7 +628,9 @@ export default function CheckoutPage() {
             {submitting
               ? 'Processing...'
               : paymentMethod === 'FONEPAY'
-              ? 'Pay with Checkout by Fonepay'
+              ? paymentProofUrl
+                ? 'Complete QR Order'
+                : 'Upload Screenshot to Complete Order'
               : 'Place COD Order'}
           </button>
         </div>

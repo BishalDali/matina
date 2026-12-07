@@ -482,9 +482,10 @@ model Order {
   couponCode     String?     @map("coupon_code")
   deliveryFeeNpr Int         @map("delivery_fee_npr")
   totalNpr       Int         @map("total_npr")
-  paymentMethod  String      @default("COD") @map("payment_method")
-  paymentStatus  String      @default("pending") @map("payment_status") // pending | paid | failed
-  fonepayPrn     String?     @unique @map("fonepay_prn")
+  paymentMethod   String      @default("COD") @map("payment_method")
+  paymentStatus   String      @default("pending") @map("payment_status") // pending | paid | failed
+  paymentProofUrl String?     @map("payment_proof_url")
+  fonepayPrn      String?     @unique @map("fonepay_prn")
   fonepayTraceId String?     @map("fonepay_trace_id")
   status         OrderStatus @default(confirmed)
   trackingUrl    String?     @map("tracking_url")

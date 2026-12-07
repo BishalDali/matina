@@ -7,6 +7,8 @@ interface BrandContactInfo {
   contactPhone?: string;
   instagramHandle?: string;
   instagramUrl?: string;
+  tiktokHandle?: string;
+  tiktokUrl?: string;
   address?: string;
   openingHours?: string;
   contactIntro?: string;
@@ -27,6 +29,10 @@ export default async function ContactPage() {
   const igUrl =
     brand.instagramUrl ||
     `https://instagram.com/${igHandle.replace(/^@/, '')}`;
+  const tiktokHandle = brand.tiktokHandle || '';
+  const tiktokUrl =
+    brand.tiktokUrl ||
+    (tiktokHandle ? `https://www.tiktok.com/@${tiktokHandle.replace(/^@/, '')}` : '');
   const address = brand.address || 'Patan, Lalitpur, Nepal';
   const hours = brand.openingHours || '';
   const intro =
@@ -63,6 +69,19 @@ export default async function ContactPage() {
             {igHandle}
           </a>
         </p>
+        {(tiktokHandle || tiktokUrl) && (
+          <p>
+            <strong>TikTok:</strong>{' '}
+            <a
+              href={tiktokUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-terracotta hover:underline"
+            >
+              {tiktokHandle || tiktokUrl}
+            </a>
+          </p>
+        )}
         <p>
           <strong>Studio:</strong> {address}
         </p>

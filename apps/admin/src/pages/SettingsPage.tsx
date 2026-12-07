@@ -10,6 +10,8 @@ interface BrandInfo {
   svgIconUrl?: string;
   instagramHandle?: string;
   instagramUrl?: string;
+  tiktokHandle?: string;
+  tiktokUrl?: string;
   contactEmail?: string;
   contactPhone?: string;
   address?: string;
@@ -135,6 +137,18 @@ export function SettingsPage() {
               value={brand.instagramUrl || ''}
               onChange={(e) => setBrand({ ...brand, instagramUrl: e.target.value })}
               placeholder="Instagram URL"
+              className="border px-3 py-2 text-sm"
+            />
+            <input
+              value={brand.tiktokHandle || ''}
+              onChange={(e) => setBrand({ ...brand, tiktokHandle: e.target.value })}
+              placeholder="TikTok Handle (@matina.clo)"
+              className="border px-3 py-2 text-sm"
+            />
+            <input
+              value={brand.tiktokUrl || ''}
+              onChange={(e) => setBrand({ ...brand, tiktokUrl: e.target.value })}
+              placeholder="TikTok URL (https://tiktok.com/@...)"
               className="border px-3 py-2 text-sm"
             />
             <input
