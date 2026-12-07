@@ -447,12 +447,21 @@ export default function CheckoutPage() {
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2 items-center">
-                  <div className="mx-auto w-full max-w-[240px] overflow-hidden border border-cream bg-white p-2 shadow-sm">
-                    <img
-                      src="/images/fonepay-qr.jpg?v=2"
-                      alt="Matina Clothing Fonepay QR"
-                      className="w-full h-auto object-contain"
-                    />
+                  <div className="mx-auto flex w-full max-w-[240px] flex-col items-center gap-2">
+                    <div className="w-full overflow-hidden border border-cream bg-white p-2 shadow-sm">
+                      <img
+                        src="/images/fonepay-qr.jpg?v=2"
+                        alt="Matina Clothing Fonepay QR"
+                        className="w-full h-auto object-contain"
+                      />
+                    </div>
+                    <a
+                      href="/images/fonepay-qr.jpg?v=2"
+                      download="matina-fonepay-qr.jpg"
+                      className="inline-flex w-full items-center justify-center border border-charcoal bg-ivory px-3 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal transition-colors hover:bg-charcoal hover:text-ivory"
+                    >
+                      Download QR
+                    </a>
                   </div>
 
                   <div className="space-y-3">
