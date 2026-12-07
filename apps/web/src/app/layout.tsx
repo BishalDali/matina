@@ -21,7 +21,7 @@ const sans = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: 'MATINA CLOTHING — Culture on Wear | Nepali Cultural Streetwear',
   description:
-    "Contemporary streetwear inspired by Nepal's living heritage. Shop heavyweight tees, hoodies, and limited cultural drops with Cash on Delivery across Nepal.",
+    "Contemporary streetwear inspired by Nepal's living heritage. Shop heavyweight tees, hoodies, and limited cultural drops.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

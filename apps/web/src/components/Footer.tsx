@@ -9,9 +9,6 @@ export function Footer() {
           <p className="mt-3 text-sm leading-relaxed text-charcoal/75">
             Nepal&apos;s living culture reimagined through contemporary streetwear.
           </p>
-          <p className="mt-4 text-xs uppercase tracking-wider text-terracotta">
-            Cash on Delivery across Nepal
-          </p>
         </div>
 
         <div>
