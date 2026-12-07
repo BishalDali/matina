@@ -27,9 +27,7 @@ export default function CheckoutPage() {
   const [email, setEmail] = useState('');
   const [province, setProvince] = useState<string>('Bagmati');
   const [district, setDistrict] = useState<string>('Kathmandu');
-  const [municipality, setMunicipality] = useState('');
-  const [wardNo, setWardNo] = useState('');
-  const [streetTole, setStreetTole] = useState('');
+  const [address, setAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'FONEPAY' | 'COD'>('FONEPAY');
 
@@ -60,9 +58,7 @@ export default function CheckoutPage() {
         if (draft.email) setEmail(draft.email);
         if (draft.province) setProvince(draft.province);
         if (draft.district) setDistrict(draft.district);
-        if (draft.municipality) setMunicipality(draft.municipality);
-        if (draft.wardNo) setWardNo(draft.wardNo);
-        if (draft.streetTole) setStreetTole(draft.streetTole);
+        if (draft.address) setAddress(draft.address);
         if (draft.deliveryNotes) setDeliveryNotes(draft.deliveryNotes);
         if (draft.paymentMethod === 'COD' || draft.paymentMethod === 'FONEPAY') {
           setPaymentMethod(draft.paymentMethod);
@@ -90,9 +86,7 @@ export default function CheckoutPage() {
           email,
           province,
           district,
-          municipality,
-          wardNo,
-          streetTole,
+          address,
           deliveryNotes,
           paymentMethod,
           couponInput,
@@ -111,9 +105,7 @@ export default function CheckoutPage() {
     email,
     province,
     district,
-    municipality,
-    wardNo,
-    streetTole,
+    address,
     deliveryNotes,
     paymentMethod,
     couponInput,
@@ -213,9 +205,7 @@ export default function CheckoutPage() {
           email,
           province,
           district,
-          municipality,
-          wardNo,
-          streetTole,
+          address,
           deliveryNotes,
           couponCode: appliedCoupon?.code || '',
           paymentMethod,
@@ -345,36 +335,16 @@ export default function CheckoutPage() {
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider">
-                  Municipality / Rural Municipality *
+                  Full Address *
                 </label>
                 <input
                   required
-                  value={municipality}
-                  onChange={(e) => setMunicipality(e.target.value)}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
                   className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="Lalitpur Metropolitan City"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider">Ward Number *</label>
-                <input
-                  required
-                  value={wardNo}
-                  onChange={(e) => setWardNo(e.target.value)}
-                  className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="16"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold uppercase tracking-wider">Street / Tole *</label>
-                <input
-                  required
-                  value={streetTole}
-                  onChange={(e) => setStreetTole(e.target.value)}
-                  className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                  placeholder="Mangalbazar, near Patan Museum"
+                  placeholder="Mangalbazar, Lalitpur-16, near Patan Museum"
                 />
               </div>
               <div className="sm:col-span-2">

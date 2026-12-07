@@ -170,8 +170,16 @@ export function OrdersPage() {
             <div className="mt-4 space-y-2 text-sm">
               <p><strong>Customer:</strong> {selected.customerName} ({selected.phone})</p>
               <p>
-                <strong>Address:</strong> {selected.streetTole}, Ward {selected.wardNo},{' '}
-                {selected.municipality}, {selected.district}, {selected.province}
+                <strong>Address:</strong>{' '}
+                {[
+                  selected.streetTole,
+                  selected.municipality,
+                  selected.wardNo ? `Ward ${selected.wardNo}` : '',
+                  selected.district,
+                  selected.province,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
               </p>
               {selected.paymentProofUrl && (
                 <div className="mt-3 border border-emerald-200 bg-emerald-50/40 p-3">

@@ -9,21 +9,27 @@ export const nepalPhoneSchema = z
     message: 'Enter a valid 10-digit Nepal mobile number (97/98XXXXXXXX)',
   });
 
-export const checkoutSchema = z.object({
-  customerName: z.string().trim().min(2, 'Full name is required').max(120),
-  phone: nepalPhoneSchema,
-  email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
-  province: z.string().trim().min(2, 'Province is required'),
-  district: z.string().trim().min(2, 'District is required'),
-  municipality: z.string().trim().min(2, 'Municipality / Rural Municipality is required'),
-  wardNo: z.string().trim().min(1, 'Ward number is required').max(10),
-  streetTole: z.string().trim().min(2, 'Street / Tole is required').max(200),
-  deliveryNotes: z.string().trim().max(500).optional().default(''),
-  couponCode: z.string().trim().max(50).optional().default(''),
-  paymentMethod: z.enum(['COD', 'FONEPAY']).optional().default('COD'),
-  paymentProofUrl: z.string().trim().max(1000).optional().or(z.literal('')),
-  idempotencyKey: z.string().trim().min(8).max(128),
-});
+export const checkoutSchema = z
+  .object({
+    customerName: z.string().trim().min(2, 'Full name is required').max(120),
+    phone: nepalPhoneSchema,
+    email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
+    province: z.string().trim().min(2, 'Province is required'),
+    district: z.string().trim().min(2, 'District is required'),
+    address: z.string().trim().min(3, 'Address is required').max(300).optional().or(z.literal('')),
+    municipality: z.string().trim().max(120).optional().default(''),
+    wardNo: z.string().trim().max(10).optional().default(''),
+    streetTole: z.string().trim().max(200).optional().default(''),
+    deliveryNotes: z.string().trim().max(500).optional().default(''),
+    couponCode: z.string().trim().max(50).optional().default(''),
+    paymentMethod: z.enum(['COD', 'FONEPAY']).optional().default('COD'),
+    paymentProofUrl: z.string().trim().max(1000).optional().or(z.literal('')),
+    idempotencyKey: z.string().trim().min(8).max(128),
+  })
+  .refine((data) => Boolean((data.address && data.address.length >= 3) || data.streetTole), {
+    message: 'Address is required',
+    path: ['address'],
+  });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
