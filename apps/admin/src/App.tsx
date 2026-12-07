@@ -181,6 +181,7 @@ function ProtectedRoutes() {
               endpoint="/admin/reviews"
               columns={[
                 { key: 'avatarUrl', label: 'Avatar', isImage: true },
+                { key: 'proofImageUrl', label: 'Proof', isImage: true },
                 { key: 'authorName', label: 'Customer' },
                 { key: 'itemLabel', label: 'Item / Order' },
                 { key: 'rating', label: 'Rating' },
@@ -192,6 +193,7 @@ function ProtectedRoutes() {
                 { key: 'authorName', label: 'Customer Name', required: true },
                 { key: 'itemLabel', label: 'Product / Order Label' },
                 { key: 'avatarUrl', label: 'Avatar Photo (Optional)', type: 'image', recommendedSize: '200 × 200 px' },
+                { key: 'proofImageUrl', label: 'Proof Image (Optional)', type: 'image', recommendedSize: '800 × 600 px' },
                 { key: 'rating', label: 'Rating (1-5)', type: 'number', required: true },
                 { key: 'quote', label: 'Review Text', required: true },
                 { key: 'displayOrder', label: 'Display Order', type: 'number' },
