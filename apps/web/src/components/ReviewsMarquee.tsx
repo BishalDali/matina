@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export interface CustomerReviewItem {
   id: string;
@@ -74,6 +74,16 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
     items.reduce((sum, r) => sum + (r.rating || 5), 0) / Math.max(1, items.length);
   const track = [...items, ...items];
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [previewReview, setPreviewReview] = useState<CustomerReviewItem | null>(null);
+
+  useEffect(() => {
+    if (!previewReview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewReview(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewReview]);
 
   return (
     <section className="relative overflow-hidden border-t border-cream bg-charcoal py-14 text-ivory select-none">
@@ -93,7 +103,7 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
           className="flex w-max gap-5 px-4 motion-reduce:animate-none"
           style={{
             animation: `matina-marquee ${Math.max(28, items.length * 7)}s linear infinite`,
-            animationPlayState: activeKey ? 'paused' : 'running',
+            animationPlayState: activeKey || previewReview ? 'paused' : 'running',
           }}
         >
           {track.map((review, idx) => {
@@ -116,6 +126,9 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
                 onTouchEnd={() => setActiveKey((curr) => (curr === cardKey ? null : curr))}
                 onFocus={() => setActiveKey(cardKey)}
                 onBlur={() => setActiveKey((curr) => (curr === cardKey ? null : curr))}
+                onClick={() => {
+                  if (review.proofImageUrl) setPreviewReview(review);
+                }}
                 className={`group relative w-[290px] shrink-0 cursor-pointer overflow-hidden rounded-xl border bg-[#26221F] p-5 transition-all duration-300 sm:w-[320px] ${
                   isActive
                     ? 'z-20 scale-[1.04] border-terracotta shadow-[0_14px_34px_rgba(0,0,0,0.45)]'
@@ -202,6 +215,51 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
           <span className="text-ivory/80">Verified Customer Reviews</span>
         </div>
       </div>
+
+      {previewReview?.proofImageUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${previewReview.authorName} review proof`}
+          onClick={() => setPreviewReview(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm transition-opacity duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-ivory/15 bg-[#26221F] p-4 shadow-2xl sm:p-6"
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewReview(null)}
+              aria-label="Close preview"
+              className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-ivory/20 bg-charcoal/80 text-sm text-ivory transition-colors hover:border-terracotta hover:bg-terracotta"
+            >
+              &times;
+            </button>
+
+            <div className="flex max-h-[68vh] items-center justify-center overflow-hidden rounded-xl bg-black/40 p-2">
+              <img
+                src={previewReview.proofImageUrl}
+                alt={`${previewReview.authorName} review proof`}
+                className="max-h-[64vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ivory/10 pt-3">
+              <div>
+                <p className="text-sm font-semibold text-ivory">{previewReview.authorName}</p>
+                {previewReview.itemLabel && (
+                  <p className="text-xs text-ivory/60">{previewReview.itemLabel}</p>
+                )}
+              </div>
+              <StarRow rating={previewReview.rating} compact />
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-ivory/90">
+              &ldquo;{previewReview.quote}&rdquo;
+            </p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
