@@ -449,7 +449,7 @@ export default function CheckoutPage() {
                 <div className="grid gap-5 sm:grid-cols-2 items-center">
                   <div className="mx-auto w-full max-w-[240px] overflow-hidden border border-cream bg-white p-2 shadow-sm">
                     <img
-                      src="/images/fonepay-qr.jpg"
+                      src="/images/fonepay-qr.jpg?v=2"
                       alt="Matina Clothing Fonepay QR"
                       className="w-full h-auto object-contain"
                     />
