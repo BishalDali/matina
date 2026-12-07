@@ -13,6 +13,8 @@ interface BrandInfo {
   contactEmail?: string;
   contactPhone?: string;
   address?: string;
+  openingHours?: string;
+  contactIntro?: string;
 }
 
 interface AnnouncementBar {
@@ -144,8 +146,26 @@ export function SettingsPage() {
             <input
               value={brand.contactPhone || ''}
               onChange={(e) => setBrand({ ...brand, contactPhone: e.target.value })}
-              placeholder="Contact Phone"
+              placeholder="Contact Phone / WhatsApp"
               className="border px-3 py-2 text-sm"
+            />
+            <input
+              value={brand.address || ''}
+              onChange={(e) => setBrand({ ...brand, address: e.target.value })}
+              placeholder="Studio / Store Address (e.g. Patan, Lalitpur, Nepal)"
+              className="border px-3 py-2 text-sm"
+            />
+            <input
+              value={brand.openingHours || ''}
+              onChange={(e) => setBrand({ ...brand, openingHours: e.target.value })}
+              placeholder="Support Hours (e.g. Sun–Fri, 10 AM – 6 PM)"
+              className="border px-3 py-2 text-sm"
+            />
+            <input
+              value={brand.contactIntro || ''}
+              onChange={(e) => setBrand({ ...brand, contactIntro: e.target.value })}
+              placeholder="Contact Page Intro Text"
+              className="border px-3 py-2 text-sm sm:col-span-2"
             />
           </div>
         </div>
