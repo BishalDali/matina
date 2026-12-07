@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/api';
 import { ProductCard, ProductCardProps } from '@/components/ProductCard';
 import { MatinaRailHero, CustomRailItem } from '@/components/MatinaRailHero';
 import { ReviewsMarquee, CustomerReviewItem } from '@/components/ReviewsMarquee';
+import { RichHtmlContent } from '@/components/RichHtmlContent';
 
 interface HomeResponse {
   heroRail?: {
@@ -306,13 +307,12 @@ export default async function HomePage() {
                 <h2 className="mt-2 font-serif text-3xl font-medium text-charcoal sm:text-4xl">
                   {section.title}
                 </h2>
-                <div
-                  className="mt-4 text-base leading-relaxed text-charcoal/80 [&_a]:text-terracotta [&_a]:underline [&_blockquote]:mx-auto [&_blockquote]:my-4 [&_blockquote]:max-w-2xl [&_blockquote]:border-l-2 [&_blockquote]:border-terracotta [&_blockquote]:pl-4 [&_blockquote]:text-left [&_blockquote]:italic [&_h2]:mt-5 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-medium [&_h3]:mt-4 [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-medium [&_img]:mx-auto [&_img]:my-4 [&_img]:max-w-full [&_ol]:mx-auto [&_ol]:my-3 [&_ol]:max-w-2xl [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:text-left [&_p]:mb-3 [&_table]:mx-auto [&_table]:my-4 [&_table]:border-collapse [&_td]:border [&_td]:border-cream [&_td]:px-3 [&_td]:py-1.5 [&_th]:border [&_th]:border-cream [&_th]:bg-stone/40 [&_th]:px-3 [&_th]:py-1.5 [&_ul]:mx-auto [&_ul]:my-3 [&_ul]:max-w-2xl [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:text-left"
-                  dangerouslySetInnerHTML={{
-                    __html:
-                      section.configJson?.body ||
-                      "Matina Clothing bridges centuries-old Nepali artistry and contemporary streetwear.",
-                  }}
+                <RichHtmlContent
+                  className="mt-4 !text-base !text-charcoal/80 [&_blockquote]:mx-auto [&_blockquote]:max-w-2xl [&_blockquote]:text-left [&_img]:mx-auto [&_ol]:mx-auto [&_ol]:max-w-2xl [&_ol]:text-left [&_table]:mx-auto [&_table]:!w-auto [&_ul]:mx-auto [&_ul]:max-w-2xl [&_ul]:text-left"
+                  html={
+                    section.configJson?.body ||
+                    "Matina Clothing bridges centuries-old Nepali artistry and contemporary streetwear."
+                  }
                 />
                 <Link
                   href={section.configJson?.ctaLink || '/our-story'}

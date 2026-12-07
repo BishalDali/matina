@@ -1,7 +1,15 @@
 import { apiFetch } from '@/lib/api';
+import { RichHtmlContent } from '@/components/RichHtmlContent';
 
 export default async function JournalPage() {
-  let posts: Array<{ id: string; title: string; slug: string; excerpt?: string; coverImageUrl?: string }> = [];
+  let posts: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    excerpt?: string;
+    coverImageUrl?: string;
+    contentJson?: { body?: string };
+  }> = [];
   try {
     posts = await apiFetch('/storefront/journal');
   } catch {
@@ -28,6 +36,9 @@ export default async function JournalPage() {
               )}
               <h2 className="font-serif text-2xl text-charcoal">{post.title}</h2>
               {post.excerpt && <p className="mt-2 text-sm text-charcoal/75">{post.excerpt}</p>}
+              {post.contentJson?.body && (
+                <RichHtmlContent className="mt-4" html={post.contentJson.body} />
+              )}
             </article>
           ))}
         </div>
