@@ -316,6 +316,7 @@ export async function createPathaoOrder(params: {
   areaId?: number | null;
   specialInstruction?: string | null;
   itemQuantity: number;
+  itemWeight?: string | null;
   itemDescription: string;
   amountToCollect: number;
 }): Promise<{
@@ -355,7 +356,7 @@ export async function createPathaoOrder(params: {
     delivery_type: 48,
     item_type: 2,
     item_quantity: Math.max(1, params.itemQuantity),
-    item_weight: '0.5',
+    item_weight: params.itemWeight?.trim() || '0.5',
     item_description: params.itemDescription.slice(0, 250),
     amount_to_collect: Math.max(0, Math.round(params.amountToCollect)),
   };

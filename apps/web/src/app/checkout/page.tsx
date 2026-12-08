@@ -405,7 +405,7 @@ export default function CheckoutPage() {
                 <>
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider">
-                      Delivery City (Pathao) *
+                      City *
                     </label>
                     <select
                       required
@@ -432,7 +432,7 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider">
-                      Delivery Zone (Pathao) *
+                      Zone *
                     </label>
                     <select
                       required
@@ -459,7 +459,7 @@ export default function CheckoutPage() {
                   {pathaoAreas.length > 0 && (
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold uppercase tracking-wider">
-                        Delivery Area (Optional)
+                        Area (Optional)
                       </label>
                       <select
                         value={pathaoAreaId}

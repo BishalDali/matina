@@ -75,8 +75,19 @@ export const orderStatusUpdateSchema = z.object({
     .or(z.literal('')),
   dispatchToPathao: z.boolean().optional().default(false),
   pathaoCityId: z.number().int().positive().optional(),
+  pathaoCityName: z.string().trim().max(120).optional(),
   pathaoZoneId: z.number().int().positive().optional(),
+  pathaoZoneName: z.string().trim().max(120).optional(),
   pathaoAreaId: z.number().int().positive().optional(),
+  pathaoAreaName: z.string().trim().max(120).optional(),
+  recipientName: z.string().trim().max(100).optional(),
+  recipientPhone: z.string().trim().max(20).optional(),
+  recipientAddress: z.string().trim().max(220).optional(),
+  specialInstruction: z.string().trim().max(250).optional(),
+  itemQuantity: z.number().int().min(1).optional(),
+  itemWeight: z.string().trim().max(10).optional(),
+  itemDescription: z.string().trim().max(250).optional(),
+  amountToCollect: z.number().min(0).optional(),
 });
 
 export const adminUserCreateSchema = z.object({

@@ -173,8 +173,19 @@ adminOperationsRouter.patch(
         trackingUrl,
         dispatchToPathao,
         pathaoCityId,
+        pathaoCityName,
         pathaoZoneId,
+        pathaoZoneName,
         pathaoAreaId,
+        pathaoAreaName,
+        recipientName,
+        recipientPhone,
+        recipientAddress,
+        specialInstruction,
+        itemQuantity,
+        itemWeight,
+        itemDescription,
+        amountToCollect,
       } = orderStatusUpdateSchema.parse(req.body);
 
       const existingOrder = await prisma.order.findUniqueOrThrow({
@@ -215,25 +226,38 @@ adminOperationsRouter.patch(
           .filter(Boolean)
           .join(', ');
 
+        const effectivePhone = recipientPhone?.trim() || existingOrder.phone;
         pathaoResult = await createPathaoOrder({
           orderNumber: existingOrder.orderNumber,
-          customerName: existingOrder.customerName,
-          phone: existingOrder.phone,
-          address: fullAddress || `${existingOrder.district}, ${existingOrder.province}`,
+          customerName: recipientName?.trim() || existingOrder.customerName,
+          phone: effectivePhone,
+          address:
+            recipientAddress?.trim() ||
+            fullAddress ||
+            `${existingOrder.district}, ${existingOrder.province}`,
           cityId,
           zoneId,
           areaId,
-          specialInstruction: existingOrder.deliveryNotes,
-          itemQuantity: totalQty,
-          itemDescription: itemDesc,
-          amountToCollect: existingOrder.paymentMethod === 'COD' ? existingOrder.totalNpr : 0,
+          specialInstruction:
+            specialInstruction !== undefined
+              ? specialInstruction
+              : existingOrder.deliveryNotes,
+          itemQuantity: itemQuantity ?? totalQty,
+          itemWeight: itemWeight || '0.5',
+          itemDescription: itemDescription?.trim() || itemDesc,
+          amountToCollect:
+            amountToCollect !== undefined
+              ? amountToCollect
+              : existingOrder.paymentMethod === 'COD'
+              ? existingOrder.totalNpr
+              : 0,
         });
 
         resolvedTrackingUrl =
           resolvedTrackingUrl ||
           `https://parcel.pathao.com/tracking?consignment_id=${encodeURIComponent(
             pathaoResult.consignmentId
-          )}&phone=${encodeURIComponent(existingOrder.phone)}`;
+          )}&phone=${encodeURIComponent(effectivePhone)}`;
       }
 
       const updated = await prisma.$transaction(async (tx) => {
@@ -293,8 +317,11 @@ adminOperationsRouter.patch(
             status,
             ...(resolvedTrackingUrl !== null ? { trackingUrl: resolvedTrackingUrl } : {}),
             ...(pathaoCityId ? { pathaoCityId } : {}),
+            ...(pathaoCityName ? { pathaoCityName } : {}),
             ...(pathaoZoneId ? { pathaoZoneId } : {}),
+            ...(pathaoZoneName ? { pathaoZoneName } : {}),
             ...(pathaoAreaId ? { pathaoAreaId } : {}),
+            ...(pathaoAreaName ? { pathaoAreaName } : {}),
             ...(pathaoResult
               ? {
                   pathaoConsignmentId: pathaoResult.consignmentId,

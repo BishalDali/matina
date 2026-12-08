@@ -17,6 +17,7 @@ interface OrderSummary {
   municipality: string;
   wardNo: string;
   streetTole: string;
+  deliveryNotes?: string | null;
   totalNpr: number;
   status: OrderStatus;
   paymentMethod?: string;
@@ -55,8 +56,18 @@ export function OrdersPage() {
   const [savingStatus, setSavingStatus] = useState(false);
   const [cities, setCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
   const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [areas, setAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
   const [overrideCityId, setOverrideCityId] = useState<number | ''>('');
   const [overrideZoneId, setOverrideZoneId] = useState<number | ''>('');
+  const [overrideAreaId, setOverrideAreaId] = useState<number | ''>('');
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [recipientAddress, setRecipientAddress] = useState('');
+  const [specialInstruction, setSpecialInstruction] = useState('');
+  const [itemQuantity, setItemQuantity] = useState(1);
+  const [itemWeight, setItemWeight] = useState('0.5');
+  const [itemDescription, setItemDescription] = useState('');
+  const [amountToCollect, setAmountToCollect] = useState(0);
 
   const loadOrders = useCallback(async () => {
     const params = new URLSearchParams();
@@ -75,16 +86,37 @@ export function OrdersPage() {
     setStatusError('');
     setSavingStatus(true);
     try {
+      const selectedCity = cities.find((c) => c.city_id === Number(overrideCityId));
+      const selectedZone = zones.find((z) => z.zone_id === Number(overrideZoneId));
+      const selectedArea = areas.find((a) => a.area_id === Number(overrideAreaId));
+      const willDispatch =
+        nextStatus === 'shipped' && !selected.pathaoConsignmentId && dispatchToPathao;
+
       await adminFetch(`/admin/orders/${selected.id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({
           status: nextStatus,
           note: statusNote,
           trackingUrl: trackingUrl.trim(),
-          dispatchToPathao:
-            nextStatus === 'shipped' && !selected.pathaoConsignmentId && dispatchToPathao,
+          dispatchToPathao: willDispatch,
           ...(overrideCityId ? { pathaoCityId: Number(overrideCityId) } : {}),
+          ...(selectedCity ? { pathaoCityName: selectedCity.city_name } : {}),
           ...(overrideZoneId ? { pathaoZoneId: Number(overrideZoneId) } : {}),
+          ...(selectedZone ? { pathaoZoneName: selectedZone.zone_name } : {}),
+          ...(overrideAreaId ? { pathaoAreaId: Number(overrideAreaId) } : {}),
+          ...(selectedArea ? { pathaoAreaName: selectedArea.area_name } : {}),
+          ...(willDispatch
+            ? {
+                recipientName,
+                recipientPhone,
+                recipientAddress,
+                specialInstruction,
+                itemQuantity: Number(itemQuantity) || 1,
+                itemWeight,
+                itemDescription,
+                amountToCollect: Number(amountToCollect) || 0,
+              }
+            : {}),
         }),
       });
       setStatusNote('');
@@ -163,14 +195,61 @@ export function OrdersPage() {
                         setDispatchToPathao(!o.pathaoConsignmentId);
                         setOverrideCityId(o.pathaoCityId ?? '');
                         setOverrideZoneId(o.pathaoZoneId ?? '');
-                        if (!o.pathaoCityId && cities.length === 0) {
-                          const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                        setOverrideAreaId(o.pathaoAreaId ?? '');
+                        setRecipientName(o.customerName);
+                        setRecipientPhone(o.phone);
+                        setRecipientAddress(
+                          [
+                            o.streetTole,
+                            o.municipality,
+                            o.pathaoAreaName,
+                            o.pathaoZoneName,
+                            o.pathaoCityName || o.district,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')
+                        );
+                        setSpecialInstruction(o.deliveryNotes || '');
+                        setItemQuantity(o.items.reduce((s, it) => s + it.quantity, 0) || 1);
+                        setItemWeight('0.5');
+                        setItemDescription(
+                          o.items
+                            .map(
+                              (it) =>
+                                `${it.quantity}x ${it.productNameSnapshot} (${it.colourSnapshot}/${it.sizeSnapshot})`
+                            )
+                            .join(', ')
+                        );
+                        setAmountToCollect(o.paymentMethod === 'COD' ? o.totalNpr : 0);
+
+                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                        if (cities.length === 0) {
                           fetch(`${apiBase}/storefront/pathao/cities`)
                             .then((r) => r.json())
                             .then((d) => {
                               if (Array.isArray(d)) setCities(d);
                             })
                             .catch(() => {});
+                        }
+                        if (o.pathaoCityId) {
+                          fetch(`${apiBase}/storefront/pathao/cities/${o.pathaoCityId}/zones`)
+                            .then((r) => r.json())
+                            .then((d) => {
+                              if (Array.isArray(d)) setZones(d);
+                            })
+                            .catch(() => setZones([]));
+                        } else {
+                          setZones([]);
+                        }
+                        if (o.pathaoZoneId) {
+                          fetch(`${apiBase}/storefront/pathao/zones/${o.pathaoZoneId}/areas`)
+                            .then((r) => r.json())
+                            .then((d) => {
+                              if (Array.isArray(d)) setAreas(d);
+                            })
+                            .catch(() => setAreas([]));
+                        } else {
+                          setAreas([]);
                         }
                       }}
                       className="text-xs font-semibold text-terracotta hover:underline"
@@ -290,7 +369,7 @@ export function OrdersPage() {
                 ))}
               </select>
               {nextStatus === 'shipped' && !selected.pathaoConsignmentId && (
-                <div className="space-y-2 border border-amber-200 bg-amber-50/50 p-3">
+                <div className="space-y-3 border border-amber-200 bg-amber-50/50 p-3">
                   <label className="flex items-center gap-2 text-xs font-semibold text-charcoal">
                     <input
                       type="checkbox"
@@ -298,52 +377,194 @@ export function OrdersPage() {
                       onChange={(e) => setDispatchToPathao(e.target.checked)}
                       className="accent-terracotta"
                     />
-                    Create Parcel Order in Pathao &amp; Auto-Generate Tracking Link
+                    Create Parcel Order in Pathao &amp; Autofetch Tracking Link
                   </label>
-                  {dispatchToPathao && (!selected.pathaoCityId || !selected.pathaoZoneId) && (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <select
-                        value={overrideCityId}
-                        onChange={(e) => {
-                          const cid = e.target.value ? Number(e.target.value) : '';
-                          setOverrideCityId(cid);
-                          setOverrideZoneId('');
-                          if (cid) {
-                            const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
-                            fetch(`${apiBase}/storefront/pathao/cities/${cid}/zones`)
-                              .then((r) => r.json())
-                              .then((d) => {
-                                if (Array.isArray(d)) setZones(d);
-                              })
-                              .catch(() => {});
-                          } else {
-                            setZones([]);
-                          }
-                        }}
-                        className="border bg-white px-2 py-1.5 text-xs"
-                      >
-                        <option value="">Select Pathao City...</option>
-                        {cities.map((c) => (
-                          <option key={c.city_id} value={c.city_id}>
-                            {c.city_name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={overrideZoneId}
-                        disabled={!overrideCityId}
-                        onChange={(e) =>
-                          setOverrideZoneId(e.target.value ? Number(e.target.value) : '')
-                        }
-                        className="border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
-                      >
-                        <option value="">Select Pathao Zone...</option>
-                        {zones.map((z) => (
-                          <option key={z.zone_id} value={z.zone_id}>
-                            {z.zone_name}
-                          </option>
-                        ))}
-                      </select>
+                  {dispatchToPathao && (
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Recipient Name
+                          </label>
+                          <input
+                            value={recipientName}
+                            onChange={(e) => setRecipientName(e.target.value)}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Recipient Phone
+                          </label>
+                          <input
+                            value={recipientPhone}
+                            onChange={(e) => setRecipientPhone(e.target.value)}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            City
+                          </label>
+                          <select
+                            value={overrideCityId}
+                            onChange={(e) => {
+                              const cid = e.target.value ? Number(e.target.value) : '';
+                              setOverrideCityId(cid);
+                              setOverrideZoneId('');
+                              setOverrideAreaId('');
+                              setAreas([]);
+                              if (cid) {
+                                const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                                fetch(`${apiBase}/storefront/pathao/cities/${cid}/zones`)
+                                  .then((r) => r.json())
+                                  .then((d) => {
+                                    if (Array.isArray(d)) setZones(d);
+                                  })
+                                  .catch(() => {});
+                              } else {
+                                setZones([]);
+                              }
+                            }}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          >
+                            <option value="">Select City...</option>
+                            {cities.map((c) => (
+                              <option key={c.city_id} value={c.city_id}>
+                                {c.city_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Zone
+                          </label>
+                          <select
+                            value={overrideZoneId}
+                            disabled={!overrideCityId}
+                            onChange={(e) => {
+                              const zid = e.target.value ? Number(e.target.value) : '';
+                              setOverrideZoneId(zid);
+                              setOverrideAreaId('');
+                              if (zid) {
+                                const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                                fetch(`${apiBase}/storefront/pathao/zones/${zid}/areas`)
+                                  .then((r) => r.json())
+                                  .then((d) => {
+                                    if (Array.isArray(d)) setAreas(d);
+                                  })
+                                  .catch(() => setAreas([]));
+                              } else {
+                                setAreas([]);
+                              }
+                            }}
+                            className="w-full border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
+                          >
+                            <option value="">Select Zone...</option>
+                            {zones.map((z) => (
+                              <option key={z.zone_id} value={z.zone_id}>
+                                {z.zone_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Area
+                          </label>
+                          <select
+                            value={overrideAreaId}
+                            disabled={!overrideZoneId || areas.length === 0}
+                            onChange={(e) =>
+                              setOverrideAreaId(e.target.value ? Number(e.target.value) : '')
+                            }
+                            className="w-full border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
+                          >
+                            <option value="">Optional...</option>
+                            {areas.map((a) => (
+                              <option key={a.area_id} value={a.area_id}>
+                                {a.area_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                          Recipient Address
+                        </label>
+                        <input
+                          value={recipientAddress}
+                          onChange={(e) => setRecipientAddress(e.target.value)}
+                          className="w-full border bg-white px-2 py-1.5 text-xs"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Quantity
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={itemQuantity}
+                            onChange={(e) => setItemQuantity(Number(e.target.value))}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Weight (kg)
+                          </label>
+                          <input
+                            value={itemWeight}
+                            onChange={(e) => setItemWeight(e.target.value)}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Collect (NPR)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={amountToCollect}
+                            onChange={(e) => setAmountToCollect(Number(e.target.value))}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Item Description
+                          </label>
+                          <input
+                            value={itemDescription}
+                            onChange={(e) => setItemDescription(e.target.value)}
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
+                            Special Instruction
+                          </label>
+                          <input
+                            value={specialInstruction}
+                            onChange={(e) => setSpecialInstruction(e.target.value)}
+                            placeholder="Optional..."
+                            className="w-full border bg-white px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
