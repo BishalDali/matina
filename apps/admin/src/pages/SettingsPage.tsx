@@ -60,6 +60,19 @@ export function SettingsPage() {
   const [pathaoStatus, setPathaoStatus] = useState('');
   const [testingPathao, setTestingPathao] = useState(false);
 
+  const [showCreateStore, setShowCreateStore] = useState(false);
+  const [storeName, setStoreName] = useState('Matina Clothing');
+  const [storeContactName, setStoreContactName] = useState('Matina Merchant');
+  const [storeContactNumber, setStoreContactNumber] = useState('9800000000');
+  const [storeAddress, setStoreAddress] = useState('Patan Durbar Square, Lalitpur, Nepal');
+  const [storeCities, setStoreCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
+  const [storeZones, setStoreZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [storeAreas, setStoreAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
+  const [storeCityId, setStoreCityId] = useState<number | ''>('');
+  const [storeZoneId, setStoreZoneId] = useState<number | ''>('');
+  const [storeAreaId, setStoreAreaId] = useState<number | ''>('');
+  const [creatingStore, setCreatingStore] = useState(false);
+
   useEffect(() => {
     adminFetch<Array<{ key: string; valueJson: any }>>('/admin/settings')
       .then((rows) => {
@@ -124,6 +137,54 @@ export function SettingsPage() {
       setPathaoStatus(err instanceof Error ? err.message : 'Pathao connection failed');
     } finally {
       setTestingPathao(false);
+    }
+  };
+
+  const openCreateStore = () => {
+    setShowCreateStore((prev) => !prev);
+    if (storeCities.length === 0) {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+      fetch(`${apiBase}/storefront/pathao/cities`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d)) setStoreCities(d);
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleCreateStore = async () => {
+    setPathaoStatus('');
+    setCreatingStore(true);
+    try {
+      const res = await adminFetch<{
+        message: string;
+        storeName: string;
+        stores: Array<{ store_id: number; store_name: string; store_address: string }>;
+      }>('/admin/pathao/stores', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: storeName,
+          contactName: storeContactName,
+          contactNumber: storeContactNumber,
+          otpNumber: storeContactNumber,
+          address: storeAddress,
+          cityId: Number(storeCityId),
+          zoneId: Number(storeZoneId),
+          areaId: Number(storeAreaId),
+        }),
+      });
+      setPathaoStores(res.stores || []);
+      const created = res.stores?.find(
+        (s) => s.store_name?.toLowerCase() === storeName.trim().toLowerCase()
+      );
+      if (created) setPathaoStoreId(String(created.store_id));
+      setPathaoStatus(res.message);
+      setShowCreateStore(false);
+    } catch (err) {
+      setPathaoStatus(err instanceof Error ? err.message : 'Failed to create store');
+    } finally {
+      setCreatingStore(false);
     }
   };
 
@@ -510,8 +571,129 @@ export function SettingsPage() {
           >
             {testingPathao ? 'Connecting...' : 'Test & Fetch Stores'}
           </button>
+          <button
+            type="button"
+            onClick={openCreateStore}
+            className="border border-terracotta px-5 py-2 text-xs font-semibold uppercase tracking-wider text-terracotta hover:bg-terracotta hover:text-ivory"
+          >
+            {showCreateStore ? 'Cancel New Store' : '+ Create Pickup Store'}
+          </button>
           {pathaoStatus && <span className="text-xs text-emerald-800">{pathaoStatus}</span>}
         </div>
+
+        {showCreateStore && (
+          <div className="space-y-3 border-t pt-4">
+            <p className="text-xs font-semibold uppercase text-gray-600">
+              Create New Pathao Pickup Store
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                value={storeName}
+                onChange={(e) => setStoreName(e.target.value)}
+                placeholder="Store Name (3-50 chars)"
+                className="border px-3 py-2 text-sm"
+              />
+              <input
+                value={storeContactName}
+                onChange={(e) => setStoreContactName(e.target.value)}
+                placeholder="Contact Person Name"
+                className="border px-3 py-2 text-sm"
+              />
+              <input
+                value={storeContactNumber}
+                onChange={(e) => setStoreContactNumber(e.target.value)}
+                placeholder="Contact Number (10 digits)"
+                className="border px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              value={storeAddress}
+              onChange={(e) => setStoreAddress(e.target.value)}
+              placeholder="Store Address (15-120 chars)"
+              className="w-full border px-3 py-2 text-sm"
+            />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={storeCityId}
+                onChange={(e) => {
+                  const cid = e.target.value ? Number(e.target.value) : '';
+                  setStoreCityId(cid);
+                  setStoreZoneId('');
+                  setStoreAreaId('');
+                  setStoreAreas([]);
+                  if (cid) {
+                    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                    fetch(`${apiBase}/storefront/pathao/cities/${cid}/zones`)
+                      .then((r) => r.json())
+                      .then((d) => {
+                        if (Array.isArray(d)) setStoreZones(d);
+                      })
+                      .catch(() => setStoreZones([]));
+                  } else {
+                    setStoreZones([]);
+                  }
+                }}
+                className="border px-3 py-2 text-sm"
+              >
+                <option value="">Select City...</option>
+                {storeCities.map((c) => (
+                  <option key={c.city_id} value={c.city_id}>
+                    {c.city_name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={storeZoneId}
+                disabled={!storeCityId}
+                onChange={(e) => {
+                  const zid = e.target.value ? Number(e.target.value) : '';
+                  setStoreZoneId(zid);
+                  setStoreAreaId('');
+                  if (zid) {
+                    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                    fetch(`${apiBase}/storefront/pathao/zones/${zid}/areas`)
+                      .then((r) => r.json())
+                      .then((d) => {
+                        if (Array.isArray(d)) setStoreAreas(d);
+                      })
+                      .catch(() => setStoreAreas([]));
+                  } else {
+                    setStoreAreas([]);
+                  }
+                }}
+                className="border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                <option value="">Select Zone...</option>
+                {storeZones.map((z) => (
+                  <option key={z.zone_id} value={z.zone_id}>
+                    {z.zone_name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={storeAreaId}
+                disabled={!storeZoneId}
+                onChange={(e) => setStoreAreaId(e.target.value ? Number(e.target.value) : '')}
+                className="border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                <option value="">Select Area...</option>
+                {storeAreas.map((a) => (
+                  <option key={a.area_id} value={a.area_id}>
+                    {a.area_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={creatingStore || !storeCityId || !storeZoneId || !storeAreaId}
+              onClick={handleCreateStore}
+              className="bg-terracotta px-5 py-2 text-xs font-semibold uppercase tracking-wider text-ivory disabled:opacity-50"
+            >
+              {creatingStore ? 'Creating Store...' : 'Create Store in Pathao'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

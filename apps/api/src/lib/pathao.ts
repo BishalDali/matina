@@ -306,6 +306,52 @@ export async function fetchPathaoStores(): Promise<PathaoStore[]> {
   return res.data?.data ?? [];
 }
 
+export async function createPathaoStore(params: {
+  name: string;
+  contactName: string;
+  contactNumber: string;
+  secondaryContact?: string;
+  otpNumber?: string;
+  address: string;
+  cityId: number;
+  zoneId: number;
+  areaId: number;
+}): Promise<{ message: string; storeName: string; stores: PathaoStore[] }> {
+  const res = await pathaoFetch<{
+    message?: string;
+    data?: { store_name?: string };
+  }>('/aladdin/api/v1/stores', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: params.name.trim(),
+      contact_name: params.contactName.trim(),
+      contact_number: params.contactNumber.trim(),
+      ...(params.secondaryContact?.trim()
+        ? { secondary_contact: params.secondaryContact.trim() }
+        : {}),
+      ...(params.otpNumber?.trim() ? { otp_number: params.otpNumber.trim() } : {}),
+      address: params.address.trim(),
+      city_id: params.cityId,
+      zone_id: params.zoneId,
+      area_id: params.areaId,
+    }),
+  });
+
+  const stores = await fetchPathaoStores();
+  const created = stores.find(
+    (s) => s.store_name?.toLowerCase() === params.name.trim().toLowerCase()
+  );
+  if (created) {
+    await savePathaoConfig({ storeId: Number(created.store_id) });
+  }
+
+  return {
+    message: res.message || 'Store created successfully.',
+    storeName: res.data?.store_name || params.name.trim(),
+    stores,
+  };
+}
+
 export async function createPathaoOrder(params: {
   orderNumber: string;
   customerName: string;

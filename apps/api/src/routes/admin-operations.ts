@@ -8,6 +8,7 @@ import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
 import {
   createPathaoOrder,
+  createPathaoStore,
   fetchPathaoStores,
   getPathaoAccessToken,
   getPathaoConfig,
@@ -796,6 +797,54 @@ adminOperationsRouter.post('/pathao/test', requirePermission('*'), async (_req, 
       baseUrl: config.baseUrl,
       stores,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.post('/pathao/stores', requirePermission('*'), async (req, res, next) => {
+  try {
+    const {
+      name,
+      contactName,
+      contactNumber,
+      secondaryContact,
+      otpNumber,
+      address,
+      cityId,
+      zoneId,
+      areaId,
+    } = req.body as {
+      name: string;
+      contactName: string;
+      contactNumber: string;
+      secondaryContact?: string;
+      otpNumber?: string;
+      address: string;
+      cityId: number;
+      zoneId: number;
+      areaId: number;
+    };
+
+    if (!name || !contactName || !contactNumber || !address || !cityId || !zoneId || !areaId) {
+      return res.status(400).json({
+        error: 'Store name, contact name, contact number, address (15-120 chars), city, zone, and area are required.',
+      });
+    }
+
+    const result = await createPathaoStore({
+      name,
+      contactName,
+      contactNumber,
+      secondaryContact,
+      otpNumber,
+      address,
+      cityId: Number(cityId),
+      zoneId: Number(zoneId),
+      areaId: Number(areaId),
+    });
+
+    res.status(201).json(result);
   } catch (err) {
     next(err);
   }
