@@ -16,6 +16,7 @@ import {
   CheckoutByFonepayLockup,
   FonepayNetworkIcon,
 } from '@/components/FonepayBadge';
+import { SearchableSelect } from '@/components/SearchableSelect';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -407,11 +408,18 @@ export default function CheckoutPage() {
                     <label className="block text-xs font-semibold uppercase tracking-wider">
                       City *
                     </label>
-                    <select
+                    <SearchableSelect
                       required
+                      className="mt-1.5"
                       value={pathaoCityId}
-                      onChange={(e) => {
-                        const nextId = e.target.value ? Number(e.target.value) : '';
+                      placeholder="Select City..."
+                      searchPlaceholder="Search city..."
+                      options={pathaoCities.map((c) => ({
+                        value: c.city_id,
+                        label: c.city_name,
+                      }))}
+                      onChange={(val) => {
+                        const nextId = val ? Number(val) : '';
                         const city = pathaoCities.find((c) => c.city_id === nextId);
                         setPathaoCityId(nextId);
                         setPathaoCityName(city?.city_name || '');
@@ -420,64 +428,54 @@ export default function CheckoutPage() {
                         setPathaoAreaId('');
                         setPathaoAreaName('');
                       }}
-                      className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                    >
-                      <option value="">Select City...</option>
-                      {pathaoCities.map((c) => (
-                        <option key={c.city_id} value={c.city_id}>
-                          {c.city_name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider">
                       Zone *
                     </label>
-                    <select
+                    <SearchableSelect
                       required
                       disabled={!pathaoCityId}
+                      className="mt-1.5"
                       value={pathaoZoneId}
-                      onChange={(e) => {
-                        const nextId = e.target.value ? Number(e.target.value) : '';
+                      placeholder="Select Zone..."
+                      searchPlaceholder="Search zone..."
+                      options={pathaoZones.map((z) => ({
+                        value: z.zone_id,
+                        label: z.zone_name,
+                      }))}
+                      onChange={(val) => {
+                        const nextId = val ? Number(val) : '';
                         const zone = pathaoZones.find((z) => z.zone_id === nextId);
                         setPathaoZoneId(nextId);
                         setPathaoZoneName(zone?.zone_name || '');
                         setPathaoAreaId('');
                         setPathaoAreaName('');
                       }}
-                      className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm disabled:opacity-50"
-                    >
-                      <option value="">Select Zone...</option>
-                      {pathaoZones.map((z) => (
-                        <option key={z.zone_id} value={z.zone_id}>
-                          {z.zone_name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   {pathaoAreas.length > 0 && (
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold uppercase tracking-wider">
                         Area (Optional)
                       </label>
-                      <select
+                      <SearchableSelect
+                        className="mt-1.5"
                         value={pathaoAreaId}
-                        onChange={(e) => {
-                          const nextId = e.target.value ? Number(e.target.value) : '';
+                        placeholder="Select Area (Optional)..."
+                        searchPlaceholder="Search area..."
+                        options={pathaoAreas.map((a) => ({
+                          value: a.area_id,
+                          label: a.area_name,
+                        }))}
+                        onChange={(val) => {
+                          const nextId = val ? Number(val) : '';
                           const area = pathaoAreas.find((a) => a.area_id === nextId);
                           setPathaoAreaId(nextId);
                           setPathaoAreaName(area?.area_name || '');
                         }}
-                        className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                      >
-                        <option value="">Select Area (Optional)...</option>
-                        {pathaoAreas.map((a) => (
-                          <option key={a.area_id} value={a.area_id}>
-                            {a.area_name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   )}
                 </>

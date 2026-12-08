@@ -6,6 +6,7 @@ import {
   OrderStatus,
 } from '@matina/shared';
 import { adminFetch } from '../lib/api';
+import { SearchableSelect } from '../components/SearchableSelect';
 
 interface OrderSummary {
   id: string;
@@ -409,10 +410,16 @@ export function OrdersPage() {
                           <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
                             City
                           </label>
-                          <select
+                          <SearchableSelect
                             value={overrideCityId}
-                            onChange={(e) => {
-                              const cid = e.target.value ? Number(e.target.value) : '';
+                            placeholder="Select City..."
+                            searchPlaceholder="Search city..."
+                            options={cities.map((c) => ({
+                              value: c.city_id,
+                              label: c.city_name,
+                            }))}
+                            onChange={(val) => {
+                              const cid = val ? Number(val) : '';
                               setOverrideCityId(cid);
                               setOverrideZoneId('');
                               setOverrideAreaId('');
@@ -429,25 +436,23 @@ export function OrdersPage() {
                                 setZones([]);
                               }
                             }}
-                            className="w-full border bg-white px-2 py-1.5 text-xs"
-                          >
-                            <option value="">Select City...</option>
-                            {cities.map((c) => (
-                              <option key={c.city_id} value={c.city_id}>
-                                {c.city_name}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
                             Zone
                           </label>
-                          <select
+                          <SearchableSelect
                             value={overrideZoneId}
                             disabled={!overrideCityId}
-                            onChange={(e) => {
-                              const zid = e.target.value ? Number(e.target.value) : '';
+                            placeholder="Select Zone..."
+                            searchPlaceholder="Search zone..."
+                            options={zones.map((z) => ({
+                              value: z.zone_id,
+                              label: z.zone_name,
+                            }))}
+                            onChange={(val) => {
+                              const zid = val ? Number(val) : '';
                               setOverrideZoneId(zid);
                               setOverrideAreaId('');
                               if (zid) {
@@ -462,35 +467,23 @@ export function OrdersPage() {
                                 setAreas([]);
                               }
                             }}
-                            className="w-full border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
-                          >
-                            <option value="">Select Zone...</option>
-                            {zones.map((z) => (
-                              <option key={z.zone_id} value={z.zone_id}>
-                                {z.zone_name}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold uppercase text-gray-600">
                             Area
                           </label>
-                          <select
+                          <SearchableSelect
                             value={overrideAreaId}
                             disabled={!overrideZoneId || areas.length === 0}
-                            onChange={(e) =>
-                              setOverrideAreaId(e.target.value ? Number(e.target.value) : '')
-                            }
-                            className="w-full border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
-                          >
-                            <option value="">Optional...</option>
-                            {areas.map((a) => (
-                              <option key={a.area_id} value={a.area_id}>
-                                {a.area_name}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Optional..."
+                            searchPlaceholder="Search area..."
+                            options={areas.map((a) => ({
+                              value: a.area_id,
+                              label: a.area_name,
+                            }))}
+                            onChange={(val) => setOverrideAreaId(val ? Number(val) : '')}
+                          />
                         </div>
                       </div>
 

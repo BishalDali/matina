@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { adminFetch } from '../lib/api';
 import { ImageUploader } from '../components/ImageUploader';
+import { SearchableSelect } from '../components/SearchableSelect';
 
 interface BrandInfo {
   name?: string;
@@ -613,10 +614,16 @@ export function SettingsPage() {
               className="w-full border px-3 py-2 text-sm"
             />
             <div className="grid gap-3 sm:grid-cols-3">
-              <select
+              <SearchableSelect
                 value={storeCityId}
-                onChange={(e) => {
-                  const cid = e.target.value ? Number(e.target.value) : '';
+                placeholder="Select City..."
+                searchPlaceholder="Search city..."
+                options={storeCities.map((c) => ({
+                  value: c.city_id,
+                  label: c.city_name,
+                }))}
+                onChange={(val) => {
+                  const cid = val ? Number(val) : '';
                   setStoreCityId(cid);
                   setStoreZoneId('');
                   setStoreAreaId('');
@@ -633,20 +640,18 @@ export function SettingsPage() {
                     setStoreZones([]);
                   }
                 }}
-                className="border px-3 py-2 text-sm"
-              >
-                <option value="">Select City...</option>
-                {storeCities.map((c) => (
-                  <option key={c.city_id} value={c.city_id}>
-                    {c.city_name}
-                  </option>
-                ))}
-              </select>
-              <select
+              />
+              <SearchableSelect
                 value={storeZoneId}
                 disabled={!storeCityId}
-                onChange={(e) => {
-                  const zid = e.target.value ? Number(e.target.value) : '';
+                placeholder="Select Zone..."
+                searchPlaceholder="Search zone..."
+                options={storeZones.map((z) => ({
+                  value: z.zone_id,
+                  label: z.zone_name,
+                }))}
+                onChange={(val) => {
+                  const zid = val ? Number(val) : '';
                   setStoreZoneId(zid);
                   setStoreAreaId('');
                   if (zid) {
@@ -661,28 +666,18 @@ export function SettingsPage() {
                     setStoreAreas([]);
                   }
                 }}
-                className="border px-3 py-2 text-sm disabled:opacity-50"
-              >
-                <option value="">Select Zone...</option>
-                {storeZones.map((z) => (
-                  <option key={z.zone_id} value={z.zone_id}>
-                    {z.zone_name}
-                  </option>
-                ))}
-              </select>
-              <select
+              />
+              <SearchableSelect
                 value={storeAreaId}
                 disabled={!storeZoneId}
-                onChange={(e) => setStoreAreaId(e.target.value ? Number(e.target.value) : '')}
-                className="border px-3 py-2 text-sm disabled:opacity-50"
-              >
-                <option value="">Select Area...</option>
-                {storeAreas.map((a) => (
-                  <option key={a.area_id} value={a.area_id}>
-                    {a.area_name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select Area..."
+                searchPlaceholder="Search area..."
+                options={storeAreas.map((a) => ({
+                  value: a.area_id,
+                  label: a.area_name,
+                }))}
+                onChange={(val) => setStoreAreaId(val ? Number(val) : '')}
+              />
             </div>
             <button
               type="button"
