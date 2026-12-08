@@ -50,6 +50,16 @@ export function SettingsPage() {
   });
   const [savedMsg, setSavedMsg] = useState('');
 
+  const [pathaoEnv, setPathaoEnv] = useState<'sandbox' | 'production'>('sandbox');
+  const [pathaoClientId, setPathaoClientId] = useState('');
+  const [pathaoClientSecret, setPathaoClientSecret] = useState('');
+  const [pathaoUsername, setPathaoUsername] = useState('');
+  const [pathaoPassword, setPathaoPassword] = useState('');
+  const [pathaoStoreId, setPathaoStoreId] = useState<string>('');
+  const [pathaoStores, setPathaoStores] = useState<Array<{ store_id: number; store_name: string; store_address: string }>>([]);
+  const [pathaoStatus, setPathaoStatus] = useState('');
+  const [testingPathao, setTestingPathao] = useState(false);
+
   useEffect(() => {
     adminFetch<Array<{ key: string; valueJson: any }>>('/admin/settings')
       .then((rows) => {
@@ -59,7 +69,63 @@ export function SettingsPage() {
         if (a?.valueJson) setAnnouncement(a.valueJson);
       })
       .catch(() => {});
+
+    adminFetch<{
+      environment: 'sandbox' | 'production';
+      clientId: string;
+      clientSecret: string;
+      username: string;
+      password: string;
+      storeId: number | null;
+    }>('/admin/pathao/config')
+      .then((cfg) => {
+        setPathaoEnv(cfg.environment);
+        setPathaoClientId(cfg.clientId || '');
+        setPathaoClientSecret(cfg.clientSecret || '');
+        setPathaoUsername(cfg.username || '');
+        setPathaoPassword(cfg.password || '');
+        setPathaoStoreId(cfg.storeId ? String(cfg.storeId) : '');
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSavePathao = async () => {
+    setPathaoStatus('');
+    await adminFetch('/admin/pathao/config', {
+      method: 'PUT',
+      body: JSON.stringify({
+        environment: pathaoEnv,
+        clientId: pathaoClientId,
+        clientSecret: pathaoClientSecret,
+        username: pathaoUsername,
+        password: pathaoPassword,
+        storeId: pathaoStoreId ? Number(pathaoStoreId) : null,
+      }),
+    });
+    setPathaoStatus('Pathao credentials saved.');
+  };
+
+  const handleTestPathao = async () => {
+    setPathaoStatus('');
+    setTestingPathao(true);
+    try {
+      await handleSavePathao();
+      const res = await adminFetch<{
+        ok: boolean;
+        environment: string;
+        stores: Array<{ store_id: number; store_name: string; store_address: string }>;
+      }>('/admin/pathao/test', { method: 'POST' });
+      setPathaoStores(res.stores || []);
+      if (!pathaoStoreId && res.stores?.[0]) {
+        setPathaoStoreId(String(res.stores[0].store_id));
+      }
+      setPathaoStatus(`Connected to Pathao (${res.environment}) — ${res.stores.length} store(s) found.`);
+    } catch (err) {
+      setPathaoStatus(err instanceof Error ? err.message : 'Pathao connection failed');
+    } finally {
+      setTestingPathao(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,6 +410,109 @@ export function SettingsPage() {
           Save Settings
         </button>
       </form>
+
+      {/* Pathao Courier Integration */}
+      <div className="border bg-white p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-600">
+              Pathao Courier Merchant API
+            </h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Use Sandbox for testing, then switch to Production with your live Pathao Merchant login.
+            </p>
+          </div>
+          <select
+            value={pathaoEnv}
+            onChange={(e) => {
+              const env = e.target.value as 'sandbox' | 'production';
+              setPathaoEnv(env);
+              if (env === 'sandbox') {
+                setPathaoClientId('QK9b69QaEv');
+                setPathaoClientSecret('k12nLGgq0zM3a65Sp65el4SZO6dhhMIxR0rDCavz');
+                setPathaoUsername('test.parcel@pathao.com');
+                setPathaoPassword('lovePathao');
+              } else {
+                setPathaoClientId('J0dNEWmbLO');
+                setPathaoClientSecret('p0GEpaLqoCG6tKYubr1jsm2Lc7DhtWtob2q82pYX');
+                setPathaoUsername('');
+                setPathaoPassword('');
+              }
+            }}
+            className="border px-3 py-1.5 text-xs font-semibold uppercase"
+          >
+            <option value="sandbox">Sandbox (Test)</option>
+            <option value="production">Production (Live)</option>
+          </select>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            value={pathaoClientId}
+            onChange={(e) => setPathaoClientId(e.target.value)}
+            placeholder="Client ID"
+            className="border px-3 py-2 text-sm"
+          />
+          <input
+            value={pathaoClientSecret}
+            onChange={(e) => setPathaoClientSecret(e.target.value)}
+            placeholder="Client Secret"
+            className="border px-3 py-2 text-sm"
+          />
+          <input
+            value={pathaoUsername}
+            onChange={(e) => setPathaoUsername(e.target.value)}
+            placeholder="Pathao Merchant Email (Username)"
+            className="border px-3 py-2 text-sm"
+          />
+          <input
+            type="password"
+            value={pathaoPassword}
+            onChange={(e) => setPathaoPassword(e.target.value)}
+            placeholder="Pathao Merchant Password"
+            className="border px-3 py-2 text-sm"
+          />
+          <input
+            value={pathaoStoreId}
+            onChange={(e) => setPathaoStoreId(e.target.value)}
+            placeholder="Store ID (auto-filled when you click Fetch Stores)"
+            className="border px-3 py-2 text-sm"
+          />
+          {pathaoStores.length > 0 && (
+            <select
+              value={pathaoStoreId}
+              onChange={(e) => setPathaoStoreId(e.target.value)}
+              className="border px-3 py-2 text-sm"
+            >
+              <option value="">Select Store...</option>
+              {pathaoStores.map((s) => (
+                <option key={s.store_id} value={s.store_id}>
+                  {s.store_name} (#{s.store_id}) — {s.store_address}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSavePathao}
+            className="bg-charcoal px-5 py-2 text-xs font-semibold uppercase tracking-wider text-ivory hover:bg-terracotta"
+          >
+            Save Pathao Credentials
+          </button>
+          <button
+            type="button"
+            disabled={testingPathao}
+            onClick={handleTestPathao}
+            className="border border-charcoal px-5 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal hover:bg-stone disabled:opacity-50"
+          >
+            {testingPathao ? 'Connecting...' : 'Test & Fetch Stores'}
+          </button>
+          {pathaoStatus && <span className="text-xs text-emerald-800">{pathaoStatus}</span>}
+        </div>
+      </div>
     </div>
   );
 }

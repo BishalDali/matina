@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { resolveProductPrice } from '../lib/pricing';
 import { resolveVariantStock } from '../lib/blank-stock';
+import {
+  fetchPathaoAreas,
+  fetchPathaoCities,
+  fetchPathaoZones,
+} from '../lib/pathao';
 
 export const storefrontRouter = Router();
 
@@ -476,6 +481,39 @@ storefrontRouter.get('/journal', async (_req, res, next) => {
       orderBy: { publishedAt: 'desc' },
     });
     res.json(posts);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Pathao Courier Location Lookups (cached)
+storefrontRouter.get('/pathao/cities', async (_req, res, next) => {
+  try {
+    res.json(await fetchPathaoCities());
+  } catch (err) {
+    next(err);
+  }
+});
+
+storefrontRouter.get('/pathao/cities/:cityId/zones', async (req, res, next) => {
+  try {
+    const cityId = Number(req.params.cityId);
+    if (!Number.isInteger(cityId) || cityId <= 0) {
+      return res.status(400).json({ error: 'Valid cityId required' });
+    }
+    res.json(await fetchPathaoZones(cityId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+storefrontRouter.get('/pathao/zones/:zoneId/areas', async (req, res, next) => {
+  try {
+    const zoneId = Number(req.params.zoneId);
+    if (!Number.isInteger(zoneId) || zoneId <= 0) {
+      return res.status(400).json({ error: 'Valid zoneId required' });
+    }
+    res.json(await fetchPathaoAreas(zoneId));
   } catch (err) {
     next(err);
   }

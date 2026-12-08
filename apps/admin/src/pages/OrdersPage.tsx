@@ -22,6 +22,14 @@ interface OrderSummary {
   paymentMethod?: string;
   paymentProofUrl?: string | null;
   trackingUrl: string | null;
+  pathaoCityId?: number | null;
+  pathaoCityName?: string | null;
+  pathaoZoneId?: number | null;
+  pathaoZoneName?: string | null;
+  pathaoAreaId?: number | null;
+  pathaoAreaName?: string | null;
+  pathaoConsignmentId?: string | null;
+  pathaoOrderStatus?: string | null;
   internalNotes: string | null;
   createdAt: string;
   items: Array<{
@@ -42,6 +50,13 @@ export function OrdersPage() {
   const [nextStatus, setNextStatus] = useState<OrderStatus>('confirmed');
   const [statusNote, setStatusNote] = useState('');
   const [trackingUrl, setTrackingUrl] = useState('');
+  const [dispatchToPathao, setDispatchToPathao] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [cities, setCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
+  const [zones, setZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [overrideCityId, setOverrideCityId] = useState<number | ''>('');
+  const [overrideZoneId, setOverrideZoneId] = useState<number | ''>('');
 
   const loadOrders = useCallback(async () => {
     const params = new URLSearchParams();
@@ -56,19 +71,31 @@ export function OrdersPage() {
   }, [loadOrders]);
 
   const handleUpdateStatus = async () => {
-    if (!selected) return;
-    await adminFetch(`/admin/orders/${selected.id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: nextStatus,
-        note: statusNote,
-        trackingUrl: trackingUrl.trim(),
-      }),
-    });
-    setStatusNote('');
-    setTrackingUrl('');
-    setSelected(null);
-    loadOrders();
+    if (!selected || savingStatus) return;
+    setStatusError('');
+    setSavingStatus(true);
+    try {
+      await adminFetch(`/admin/orders/${selected.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: nextStatus,
+          note: statusNote,
+          trackingUrl: trackingUrl.trim(),
+          dispatchToPathao:
+            nextStatus === 'shipped' && !selected.pathaoConsignmentId && dispatchToPathao,
+          ...(overrideCityId ? { pathaoCityId: Number(overrideCityId) } : {}),
+          ...(overrideZoneId ? { pathaoZoneId: Number(overrideZoneId) } : {}),
+        }),
+      });
+      setStatusNote('');
+      setTrackingUrl('');
+      setSelected(null);
+      loadOrders();
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      setSavingStatus(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -132,6 +159,19 @@ export function OrdersPage() {
                         setNextStatus(o.status);
                         setTrackingUrl(o.trackingUrl || '');
                         setStatusNote('');
+                        setStatusError('');
+                        setDispatchToPathao(!o.pathaoConsignmentId);
+                        setOverrideCityId(o.pathaoCityId ?? '');
+                        setOverrideZoneId(o.pathaoZoneId ?? '');
+                        if (!o.pathaoCityId && cities.length === 0) {
+                          const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                          fetch(`${apiBase}/storefront/pathao/cities`)
+                            .then((r) => r.json())
+                            .then((d) => {
+                              if (Array.isArray(d)) setCities(d);
+                            })
+                            .catch(() => {});
+                        }
                       }}
                       className="text-xs font-semibold text-terracotta hover:underline"
                     >
@@ -181,6 +221,27 @@ export function OrdersPage() {
                   .filter(Boolean)
                   .join(', ')}
               </p>
+              {(selected.pathaoCityName || selected.pathaoConsignmentId) && (
+                <div className="mt-2 space-y-1 border border-cream bg-stone/30 p-2.5 text-xs">
+                  {selected.pathaoCityName && (
+                    <p>
+                      <strong>Pathao Location:</strong>{' '}
+                      {[selected.pathaoCityName, selected.pathaoZoneName, selected.pathaoAreaName]
+                        .filter(Boolean)
+                        .join(' / ')}
+                    </p>
+                  )}
+                  {selected.pathaoConsignmentId && (
+                    <p>
+                      <strong>Pathao Consignment:</strong>{' '}
+                      <span className="font-mono font-semibold text-emerald-800">
+                        {selected.pathaoConsignmentId}
+                      </span>{' '}
+                      ({selected.pathaoOrderStatus || 'Pending'})
+                    </p>
+                  )}
+                </div>
+              )}
               {selected.paymentProofUrl && (
                 <div className="mt-3 border border-emerald-200 bg-emerald-50/40 p-3">
                   <div className="mb-2 flex items-center justify-between">
@@ -228,10 +289,69 @@ export function OrdersPage() {
                   <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>
                 ))}
               </select>
+              {nextStatus === 'shipped' && !selected.pathaoConsignmentId && (
+                <div className="space-y-2 border border-amber-200 bg-amber-50/50 p-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-charcoal">
+                    <input
+                      type="checkbox"
+                      checked={dispatchToPathao}
+                      onChange={(e) => setDispatchToPathao(e.target.checked)}
+                      className="accent-terracotta"
+                    />
+                    Create Parcel Order in Pathao &amp; Auto-Generate Tracking Link
+                  </label>
+                  {dispatchToPathao && (!selected.pathaoCityId || !selected.pathaoZoneId) && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <select
+                        value={overrideCityId}
+                        onChange={(e) => {
+                          const cid = e.target.value ? Number(e.target.value) : '';
+                          setOverrideCityId(cid);
+                          setOverrideZoneId('');
+                          if (cid) {
+                            const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                            fetch(`${apiBase}/storefront/pathao/cities/${cid}/zones`)
+                              .then((r) => r.json())
+                              .then((d) => {
+                                if (Array.isArray(d)) setZones(d);
+                              })
+                              .catch(() => {});
+                          } else {
+                            setZones([]);
+                          }
+                        }}
+                        className="border bg-white px-2 py-1.5 text-xs"
+                      >
+                        <option value="">Select Pathao City...</option>
+                        {cities.map((c) => (
+                          <option key={c.city_id} value={c.city_id}>
+                            {c.city_name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={overrideZoneId}
+                        disabled={!overrideCityId}
+                        onChange={(e) =>
+                          setOverrideZoneId(e.target.value ? Number(e.target.value) : '')
+                        }
+                        className="border bg-white px-2 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        <option value="">Select Pathao Zone...</option>
+                        {zones.map((z) => (
+                          <option key={z.zone_id} value={z.zone_id}>
+                            {z.zone_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
               {(nextStatus === 'shipped' || trackingUrl) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold uppercase text-gray-600">
-                    Pathao Delivery Tracking Link
+                    Pathao Delivery Tracking Link {nextStatus === 'shipped' && dispatchToPathao && !selected.pathaoConsignmentId ? '(Auto-filled if blank)' : ''}
                   </label>
                   <input
                     type="url"
@@ -251,12 +371,18 @@ export function OrdersPage() {
                 placeholder="Note or cancellation reason..."
                 className="w-full border px-3 py-2 text-sm"
               />
+              {statusError && (
+                <p className="border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {statusError}
+                </p>
+              )}
               <button
                 type="button"
+                disabled={savingStatus}
                 onClick={handleUpdateStatus}
-                className="w-full bg-terracotta py-2.5 text-xs font-semibold uppercase tracking-wider text-ivory"
+                className="w-full bg-terracotta py-2.5 text-xs font-semibold uppercase tracking-wider text-ivory disabled:opacity-50"
               >
-                Save Status Update
+                {savingStatus ? 'Saving & Dispatching...' : 'Save Status Update'}
               </button>
             </div>
           </div>

@@ -29,6 +29,15 @@ export default function CheckoutPage() {
   const [district, setDistrict] = useState<string>('Kathmandu');
   const [address, setAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [pathaoCities, setPathaoCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
+  const [pathaoZones, setPathaoZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [pathaoAreas, setPathaoAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
+  const [pathaoCityId, setPathaoCityId] = useState<number | ''>('');
+  const [pathaoCityName, setPathaoCityName] = useState('');
+  const [pathaoZoneId, setPathaoZoneId] = useState<number | ''>('');
+  const [pathaoZoneName, setPathaoZoneName] = useState('');
+  const [pathaoAreaId, setPathaoAreaId] = useState<number | ''>('');
+  const [pathaoAreaName, setPathaoAreaName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'FONEPAY' | 'COD'>('FONEPAY');
 
   const [couponInput, setCouponInput] = useState('');
@@ -60,6 +69,12 @@ export default function CheckoutPage() {
         if (draft.district) setDistrict(draft.district);
         if (draft.address) setAddress(draft.address);
         if (draft.deliveryNotes) setDeliveryNotes(draft.deliveryNotes);
+        if (draft.pathaoCityId) setPathaoCityId(draft.pathaoCityId);
+        if (draft.pathaoCityName) setPathaoCityName(draft.pathaoCityName);
+        if (draft.pathaoZoneId) setPathaoZoneId(draft.pathaoZoneId);
+        if (draft.pathaoZoneName) setPathaoZoneName(draft.pathaoZoneName);
+        if (draft.pathaoAreaId) setPathaoAreaId(draft.pathaoAreaId);
+        if (draft.pathaoAreaName) setPathaoAreaName(draft.pathaoAreaName);
         if (draft.paymentMethod === 'COD' || draft.paymentMethod === 'FONEPAY') {
           setPaymentMethod(draft.paymentMethod);
         }
@@ -88,6 +103,12 @@ export default function CheckoutPage() {
           district,
           address,
           deliveryNotes,
+          pathaoCityId,
+          pathaoCityName,
+          pathaoZoneId,
+          pathaoZoneName,
+          pathaoAreaId,
+          pathaoAreaName,
           paymentMethod,
           couponInput,
           appliedCoupon,
@@ -107,6 +128,12 @@ export default function CheckoutPage() {
     district,
     address,
     deliveryNotes,
+    pathaoCityId,
+    pathaoCityName,
+    pathaoZoneId,
+    pathaoZoneName,
+    pathaoAreaId,
+    pathaoAreaName,
     paymentMethod,
     couponInput,
     appliedCoupon,
@@ -121,6 +148,36 @@ export default function CheckoutPage() {
       setEmail((prev) => prev || customer.email || '');
     }
   }, [customer]);
+
+  useEffect(() => {
+    apiFetch<Array<{ city_id: number; city_name: string }>>('/storefront/pathao/cities')
+      .then(setPathaoCities)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!pathaoCityId) {
+      setPathaoZones([]);
+      return;
+    }
+    apiFetch<Array<{ zone_id: number; zone_name: string }>>(
+      `/storefront/pathao/cities/${pathaoCityId}/zones`
+    )
+      .then(setPathaoZones)
+      .catch(() => setPathaoZones([]));
+  }, [pathaoCityId]);
+
+  useEffect(() => {
+    if (!pathaoZoneId) {
+      setPathaoAreas([]);
+      return;
+    }
+    apiFetch<Array<{ area_id: number; area_name: string }>>(
+      `/storefront/pathao/zones/${pathaoZoneId}/areas`
+    )
+      .then(setPathaoAreas)
+      .catch(() => setPathaoAreas([]));
+  }, [pathaoZoneId]);
 
   useEffect(() => {
     apiFetch<{ deliveryFeeNpr: number }>('/checkout/delivery-fee', {
@@ -207,9 +264,18 @@ export default function CheckoutPage() {
           district,
           address,
           deliveryNotes,
+          pathaoCityId,
+          pathaoCityName,
+          pathaoZoneId,
+          pathaoZoneName,
+          pathaoAreaId,
+          pathaoAreaName,
           couponCode: appliedCoupon?.code || '',
           paymentMethod,
           paymentProofUrl: paymentMethod === 'FONEPAY' ? paymentProofUrl : '',
+          ...(pathaoCityId ? { pathaoCityId: Number(pathaoCityId), pathaoCityName } : {}),
+          ...(pathaoZoneId ? { pathaoZoneId: Number(pathaoZoneId), pathaoZoneName } : {}),
+          ...(pathaoAreaId ? { pathaoAreaId: Number(pathaoAreaId), pathaoAreaName } : {}),
           idempotencyKey,
         }),
       });
@@ -335,6 +401,87 @@ export default function CheckoutPage() {
                   ))}
                 </select>
               </div>
+              {pathaoCities.length > 0 && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider">
+                      Delivery City (Pathao) *
+                    </label>
+                    <select
+                      required
+                      value={pathaoCityId}
+                      onChange={(e) => {
+                        const nextId = e.target.value ? Number(e.target.value) : '';
+                        const city = pathaoCities.find((c) => c.city_id === nextId);
+                        setPathaoCityId(nextId);
+                        setPathaoCityName(city?.city_name || '');
+                        setPathaoZoneId('');
+                        setPathaoZoneName('');
+                        setPathaoAreaId('');
+                        setPathaoAreaName('');
+                      }}
+                      className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
+                    >
+                      <option value="">Select City...</option>
+                      {pathaoCities.map((c) => (
+                        <option key={c.city_id} value={c.city_id}>
+                          {c.city_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider">
+                      Delivery Zone (Pathao) *
+                    </label>
+                    <select
+                      required
+                      disabled={!pathaoCityId}
+                      value={pathaoZoneId}
+                      onChange={(e) => {
+                        const nextId = e.target.value ? Number(e.target.value) : '';
+                        const zone = pathaoZones.find((z) => z.zone_id === nextId);
+                        setPathaoZoneId(nextId);
+                        setPathaoZoneName(zone?.zone_name || '');
+                        setPathaoAreaId('');
+                        setPathaoAreaName('');
+                      }}
+                      className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm disabled:opacity-50"
+                    >
+                      <option value="">Select Zone...</option>
+                      {pathaoZones.map((z) => (
+                        <option key={z.zone_id} value={z.zone_id}>
+                          {z.zone_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {pathaoAreas.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold uppercase tracking-wider">
+                        Delivery Area (Optional)
+                      </label>
+                      <select
+                        value={pathaoAreaId}
+                        onChange={(e) => {
+                          const nextId = e.target.value ? Number(e.target.value) : '';
+                          const area = pathaoAreas.find((a) => a.area_id === nextId);
+                          setPathaoAreaId(nextId);
+                          setPathaoAreaName(area?.area_name || '');
+                        }}
+                        className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
+                      >
+                        <option value="">Select Area (Optional)...</option>
+                        {pathaoAreas.map((a) => (
+                          <option key={a.area_id} value={a.area_id}>
+                            {a.area_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </>
+              )}
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider">
                   Full Address *

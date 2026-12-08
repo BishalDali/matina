@@ -24,6 +24,12 @@ export const checkoutSchema = z
     couponCode: z.string().trim().max(50).optional().default(''),
     paymentMethod: z.enum(['COD', 'FONEPAY']).optional().default('COD'),
     paymentProofUrl: z.string().trim().max(1000).optional().or(z.literal('')),
+    pathaoCityId: z.number().int().positive().optional(),
+    pathaoCityName: z.string().trim().max(120).optional().default(''),
+    pathaoZoneId: z.number().int().positive().optional(),
+    pathaoZoneName: z.string().trim().max(120).optional().default(''),
+    pathaoAreaId: z.number().int().positive().optional(),
+    pathaoAreaName: z.string().trim().max(120).optional().default(''),
     idempotencyKey: z.string().trim().min(8).max(128),
   })
   .refine((data) => Boolean((data.address && data.address.length >= 3) || data.streetTole), {
@@ -67,6 +73,10 @@ export const orderStatusUpdateSchema = z.object({
     .max(1000)
     .optional()
     .or(z.literal('')),
+  dispatchToPathao: z.boolean().optional().default(false),
+  pathaoCityId: z.number().int().positive().optional(),
+  pathaoZoneId: z.number().int().positive().optional(),
+  pathaoAreaId: z.number().int().positive().optional(),
 });
 
 export const adminUserCreateSchema = z.object({

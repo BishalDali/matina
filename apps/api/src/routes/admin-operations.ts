@@ -6,6 +6,14 @@ import sharp from 'sharp';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
+import {
+  createPathaoOrder,
+  fetchPathaoStores,
+  getPathaoAccessToken,
+  getPathaoConfig,
+  PATHAO_PRESETS,
+  savePathaoConfig,
+} from '../lib/pathao';
 
 export const adminOperationsRouter = Router();
 adminOperationsRouter.use(requireAdminAuth);
@@ -159,7 +167,74 @@ adminOperationsRouter.patch(
   requirePermission('orders:write'),
   async (req, res, next) => {
     try {
-      const { status, note, trackingUrl } = orderStatusUpdateSchema.parse(req.body);
+      const {
+        status,
+        note,
+        trackingUrl,
+        dispatchToPathao,
+        pathaoCityId,
+        pathaoZoneId,
+        pathaoAreaId,
+      } = orderStatusUpdateSchema.parse(req.body);
+
+      const existingOrder = await prisma.order.findUniqueOrThrow({
+        where: { id: req.params.id },
+        include: { items: true },
+      });
+
+      let pathaoResult: {
+        consignmentId: string;
+        orderStatus: string;
+        deliveryFee: number;
+      } | null = null;
+      let resolvedTrackingUrl = trackingUrl?.trim() || null;
+
+      if (status === 'shipped' && dispatchToPathao && !existingOrder.pathaoConsignmentId) {
+        const cityId = pathaoCityId ?? existingOrder.pathaoCityId;
+        const zoneId = pathaoZoneId ?? existingOrder.pathaoZoneId;
+        const areaId = pathaoAreaId ?? existingOrder.pathaoAreaId;
+
+        if (!cityId || !zoneId) {
+          return res.status(400).json({
+            error:
+              'Pathao City and Zone are required to create a Pathao parcel order. Please select City and Zone before dispatching.',
+          });
+        }
+
+        const totalQty = existingOrder.items.reduce((s, it) => s + it.quantity, 0);
+        const itemDesc = existingOrder.items
+          .map((it) => `${it.quantity}x ${it.productNameSnapshot} (${it.colourSnapshot}/${it.sizeSnapshot})`)
+          .join(', ');
+        const fullAddress = [
+          existingOrder.streetTole,
+          existingOrder.municipality,
+          existingOrder.pathaoAreaName,
+          existingOrder.pathaoZoneName,
+          existingOrder.pathaoCityName || existingOrder.district,
+        ]
+          .filter(Boolean)
+          .join(', ');
+
+        pathaoResult = await createPathaoOrder({
+          orderNumber: existingOrder.orderNumber,
+          customerName: existingOrder.customerName,
+          phone: existingOrder.phone,
+          address: fullAddress || `${existingOrder.district}, ${existingOrder.province}`,
+          cityId,
+          zoneId,
+          areaId,
+          specialInstruction: existingOrder.deliveryNotes,
+          itemQuantity: totalQty,
+          itemDescription: itemDesc,
+          amountToCollect: existingOrder.paymentMethod === 'COD' ? existingOrder.totalNpr : 0,
+        });
+
+        resolvedTrackingUrl =
+          resolvedTrackingUrl ||
+          `https://parcel.pathao.com/tracking?consignment_id=${encodeURIComponent(
+            pathaoResult.consignmentId
+          )}&phone=${encodeURIComponent(existingOrder.phone)}`;
+      }
 
       const updated = await prisma.$transaction(async (tx) => {
         const order = await tx.order.findUniqueOrThrow({
@@ -212,12 +287,21 @@ adminOperationsRouter.patch(
           }
         }
 
-        const cleanTrackingUrl = trackingUrl?.trim() || null;
         const nextOrder = await tx.order.update({
           where: { id: order.id },
           data: {
             status,
-            ...(cleanTrackingUrl !== null ? { trackingUrl: cleanTrackingUrl } : {}),
+            ...(resolvedTrackingUrl !== null ? { trackingUrl: resolvedTrackingUrl } : {}),
+            ...(pathaoCityId ? { pathaoCityId } : {}),
+            ...(pathaoZoneId ? { pathaoZoneId } : {}),
+            ...(pathaoAreaId ? { pathaoAreaId } : {}),
+            ...(pathaoResult
+              ? {
+                  pathaoConsignmentId: pathaoResult.consignmentId,
+                  pathaoOrderStatus: pathaoResult.orderStatus,
+                  pathaoDeliveryFee: pathaoResult.deliveryFee,
+                }
+              : {}),
           },
         });
 
@@ -225,7 +309,13 @@ adminOperationsRouter.patch(
           data: {
             orderId: order.id,
             status,
-            note: note || (cleanTrackingUrl ? 'Pathao delivery tracking link added' : null),
+            note:
+              note ||
+              (pathaoResult
+                ? `Dispatched via Pathao (Consignment: ${pathaoResult.consignmentId})`
+                : resolvedTrackingUrl
+                ? 'Pathao delivery tracking link added'
+                : null),
             changedByAdminId: req.admin?.sub,
           },
         });
@@ -633,6 +723,52 @@ adminOperationsRouter.put('/settings/:key', requirePermission('*'), async (req, 
       create: { key: req.params.key, valueJson: req.body.valueJson },
     });
     res.json(setting);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Pathao Courier Merchant API Config & Store Discovery
+adminOperationsRouter.get('/pathao/config', requirePermission('*'), async (_req, res, next) => {
+  try {
+    const config = await getPathaoConfig();
+    res.json({
+      ...config,
+      presets: {
+        sandbox: {
+          baseUrl: PATHAO_PRESETS.sandbox.baseUrl,
+          clientId: PATHAO_PRESETS.sandbox.clientId,
+        },
+        production: {
+          baseUrl: PATHAO_PRESETS.production.baseUrl,
+          clientId: PATHAO_PRESETS.production.clientId,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.put('/pathao/config', requirePermission('*'), async (req, res, next) => {
+  try {
+    const saved = await savePathaoConfig(req.body || {});
+    res.json(saved);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminOperationsRouter.post('/pathao/test', requirePermission('*'), async (_req, res, next) => {
+  try {
+    const { config } = await getPathaoAccessToken(true);
+    const stores = await fetchPathaoStores();
+    res.json({
+      ok: true,
+      environment: config.environment,
+      baseUrl: config.baseUrl,
+      stores,
+    });
   } catch (err) {
     next(err);
   }
