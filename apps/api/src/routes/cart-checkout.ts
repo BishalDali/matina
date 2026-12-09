@@ -360,9 +360,14 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
       return res.status(200).json(existingOrder);
     }
 
-    if (input.paymentMethod === 'COD' && !isCodEligibleDistrict(input.district)) {
+    const locationForCod = input.pathaoCityName || input.district || '';
+    const isValleyCity = /kathmandu|lalitpur|bhaktapur|valley/i.test(locationForCod);
+    const resolvedDistrict = input.district || input.pathaoCityName || 'Kathmandu';
+    const resolvedProvince = input.province || (isValleyCity ? 'Bagmati' : 'Outside Valley');
+
+    if (input.paymentMethod === 'COD' && !(isValleyCity || isCodEligibleDistrict(resolvedDistrict))) {
       return res.status(400).json({
-        error: 'Cash on Delivery (COD) is only available within Kathmandu, Bhaktapur, and Lalitpur.',
+        error: 'Cash on Delivery (COD) is only available within Kathmandu Valley.',
       });
     }
 
@@ -520,8 +525,8 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
       }
 
       const deliveryFeeNpr = await calculateDeliveryFee(
-        input.province,
-        input.district,
+        resolvedProvince,
+        resolvedDistrict,
         subtotalNpr - discountNpr
       );
       const totalNpr = Math.max(0, subtotalNpr - discountNpr + deliveryFeeNpr);
@@ -551,8 +556,8 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
           customerName: input.customerName,
           phone: input.phone,
           email: input.email || null,
-          province: input.province,
-          district: input.district,
+          province: resolvedProvince,
+          district: resolvedDistrict,
           municipality: input.municipality || '',
           wardNo: input.wardNo || '',
           streetTole: input.address || input.streetTole || '',

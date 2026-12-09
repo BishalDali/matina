@@ -3,12 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  NEPAL_DISTRICTS_BY_PROVINCE,
-  NEPAL_PROVINCES,
-  formatNPR,
-  isCodEligibleDistrict,
-} from '@matina/shared';
+import { formatNPR } from '@matina/shared';
 import { API_URL, apiFetch } from '@/lib/api';
 import { useCart } from '@/components/CartContext';
 import { useCustomerAuth } from '@/components/CustomerAuthContext';
@@ -26,8 +21,6 @@ export default function CheckoutPage() {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [province, setProvince] = useState<string>('Bagmati');
-  const [district, setDistrict] = useState<string>('Kathmandu');
   const [address, setAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [pathaoCities, setPathaoCities] = useState<Array<{ city_id: number; city_name: string }>>([]);
@@ -66,8 +59,6 @@ export default function CheckoutPage() {
         if (draft.customerName) setCustomerName(draft.customerName);
         if (draft.phone) setPhone(draft.phone);
         if (draft.email) setEmail(draft.email);
-        if (draft.province) setProvince(draft.province);
-        if (draft.district) setDistrict(draft.district);
         if (draft.address) setAddress(draft.address);
         if (draft.deliveryNotes) setDeliveryNotes(draft.deliveryNotes);
         if (draft.pathaoCityId) setPathaoCityId(draft.pathaoCityId);
@@ -100,8 +91,6 @@ export default function CheckoutPage() {
           customerName,
           phone,
           email,
-          province,
-          district,
           address,
           deliveryNotes,
           pathaoCityId,
@@ -125,8 +114,6 @@ export default function CheckoutPage() {
     customerName,
     phone,
     email,
-    province,
-    district,
     address,
     deliveryNotes,
     pathaoCityId,
@@ -180,28 +167,26 @@ export default function CheckoutPage() {
       .catch(() => setPathaoAreas([]));
   }, [pathaoZoneId]);
 
+  const isValleyCity = /kathmandu|lalitpur|bhaktapur|valley/i.test(pathaoCityName);
+  const derivedProvince = isValleyCity ? 'Bagmati' : 'Outside Valley';
+  const derivedDistrict = pathaoCityName || 'Kathmandu';
+
   useEffect(() => {
     apiFetch<{ deliveryFeeNpr: number }>('/checkout/delivery-fee', {
       method: 'POST',
-      body: JSON.stringify({ province, district }),
+      body: JSON.stringify({ province: derivedProvince, district: derivedDistrict }),
     })
       .then((res) => setDeliveryFeeNpr(res.deliveryFeeNpr))
       .catch(() => {});
-  }, [province, district, cart.subtotalNpr]);
+  }, [derivedProvince, derivedDistrict, cart.subtotalNpr]);
 
-  const codAllowed = isCodEligibleDistrict(district);
+  const codAllowed = isValleyCity;
 
   useEffect(() => {
     if (!codAllowed && paymentMethod === 'COD') {
       setPaymentMethod('FONEPAY');
     }
   }, [codAllowed, paymentMethod]);
-
-  const handleProvinceChange = (nextProvince: string) => {
-    setProvince(nextProvince);
-    const districts = NEPAL_DISTRICTS_BY_PROVINCE[nextProvince] || [];
-    setDistrict(districts[0] || '');
-  };
 
   const applyCoupon = async () => {
     setCouponError('');
@@ -261,16 +246,10 @@ export default function CheckoutPage() {
           customerName,
           phone,
           email,
-          province,
-          district,
+          province: derivedProvince,
+          district: derivedDistrict,
           address,
           deliveryNotes,
-          pathaoCityId,
-          pathaoCityName,
-          pathaoZoneId,
-          pathaoZoneName,
-          pathaoAreaId,
-          pathaoAreaName,
           couponCode: appliedCoupon?.code || '',
           paymentMethod,
           paymentProofUrl: paymentMethod === 'FONEPAY' ? paymentProofUrl : '',
@@ -378,30 +357,6 @@ export default function CheckoutPage() {
           <div className="border border-cream bg-ivory p-6">
             <h2 className="font-serif text-2xl">Delivery Address (Nepal)</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider">Province *</label>
-                <select
-                  value={province}
-                  onChange={(e) => handleProvinceChange(e.target.value)}
-                  className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                >
-                  {NEPAL_PROVINCES.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider">District *</label>
-                <select
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
-                >
-                  {(NEPAL_DISTRICTS_BY_PROVINCE[province] || []).map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
               {pathaoCities.length > 0 && (
                 <>
                   <div>
@@ -517,8 +472,8 @@ export default function CheckoutPage() {
                 className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
               >
                 <span className="font-semibold">Cash on Delivery unavailable:</span> COD is only
-                available for deliveries within <span className="font-semibold">Kathmandu, Bhaktapur, and Lalitpur</span>.
-                Please complete your order using Fonepay for <span className="font-semibold">{district || 'this district'}</span>.
+                available for deliveries within <span className="font-semibold">Kathmandu Valley</span>.
+                Please complete your order using Fonepay for <span className="font-semibold">{pathaoCityName || 'this location'}</span>.
               </div>
             )}
 
@@ -661,7 +616,7 @@ export default function CheckoutPage() {
                   <p className="text-xs text-charcoal/65">
                     {codAllowed
                       ? 'Pay in cash when your order arrives'
-                      : 'Available only in Kathmandu, Bhaktapur & Lalitpur'}
+                      : 'Available only in Kathmandu Valley'}
                   </p>
                 </div>
               </div>
