@@ -23,6 +23,8 @@ interface OrderSummary {
   status: OrderStatus;
   source?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
+  fonepayTraceId?: string | null;
   paymentProofUrl?: string | null;
   trackingUrl: string | null;
   pathaoCityId?: number | null;
@@ -339,7 +341,8 @@ export function OrdersPage() {
               <th className="p-3">Source</th>
               <th className="p-3">Customer</th>
               <th className="p-3">Location</th>
-              <th className="p-3">Total (COD)</th>
+              <th className="p-3">Total</th>
+              <th className="p-3">Payment</th>
               <th className="p-3">Status</th>
               <th className="p-3">Date</th>
               <th className="p-3">Action</th>
@@ -357,6 +360,24 @@ export function OrdersPage() {
                 <td className="p-3">{o.customerName}<br /><span className="text-xs text-gray-500">{o.phone}</span></td>
                 <td className="p-3 text-xs">{o.district}, {o.province}</td>
                 <td className="p-3 font-medium">{formatNPR(o.totalNpr)}</td>
+                <td className="p-3">
+                  <div className="flex flex-col items-start gap-1">
+                    <span className="text-[11px] font-medium text-gray-600">
+                      {o.paymentMethod || 'COD'}
+                    </span>
+                    <span
+                      className={`inline-block rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                        o.paymentStatus === 'paid'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : o.paymentStatus === 'failed'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {o.paymentStatus || 'pending'}
+                    </span>
+                  </div>
+                </td>
                 <td className="p-3 text-xs font-semibold">{ORDER_STATUS_LABELS[o.status]}</td>
                 <td className="p-3 text-xs text-gray-500">{new Date(o.createdAt).toLocaleDateString()}</td>
                 <td className="p-3">
@@ -464,6 +485,30 @@ export function OrdersPage() {
             </div>
 
             <div className="mt-4 space-y-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded bg-stone px-2 py-0.5 font-semibold uppercase text-charcoal">
+                  Source: {selected.source || 'website'}
+                </span>
+                <span className="rounded bg-gray-100 px-2 py-0.5 font-semibold uppercase text-gray-700">
+                  Method: {selected.paymentMethod || 'COD'}
+                </span>
+                <span
+                  className={`rounded px-2 py-0.5 font-semibold uppercase ${
+                    selected.paymentStatus === 'paid'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : selected.paymentStatus === 'failed'
+                      ? 'bg-red-100 text-red-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  Payment: {selected.paymentStatus || 'pending'}
+                </span>
+                {selected.fonepayTraceId && (
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-emerald-800">
+                    Trace ID: {selected.fonepayTraceId}
+                  </span>
+                )}
+              </div>
               <p><strong>Customer:</strong> {selected.customerName} ({selected.phone})</p>
               <p>
                 <strong>Address:</strong>{' '}
