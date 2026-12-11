@@ -293,6 +293,11 @@ adminOperationsRouter.post(
           },
         });
 
+        const initialStatus =
+          input.paymentMethod === 'FONEPAY' && input.paymentStatus !== 'paid'
+            ? 'pending_payment'
+            : 'confirmed';
+
         const order = await tx.order.create({
           data: {
             orderNumber,
@@ -318,14 +323,14 @@ adminOperationsRouter.post(
             totalNpr,
             paymentMethod: input.paymentMethod,
             paymentStatus: input.paymentStatus,
-            status: 'confirmed',
+            status: initialStatus,
             source: input.source,
             internalNotes: input.internalNotes || null,
             idempotencyKey: crypto.randomUUID(),
             items: { create: orderItemsData },
             history: {
               create: {
-                status: 'confirmed',
+                status: initialStatus,
                 note: `Order created by admin (Source: ${input.source})`,
                 changedByAdminId: req.admin!.sub,
               },

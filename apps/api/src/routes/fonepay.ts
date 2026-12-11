@@ -146,13 +146,13 @@ fonepayRouter.post(
               fonepayTraceId: statusRes.fonepayTraceId
                 ? String(statusRes.fonepayTraceId)
                 : null,
-              status: 'processing',
+              status: 'confirmed',
             },
           });
           await tx.orderStatusHistory.create({
             data: {
               orderId: order.id,
-              status: 'processing',
+              status: 'confirmed',
               note: `Paid via Checkout by Fonepay (Trace ID: ${statusRes.fonepayTraceId ?? 'N/A'})`,
             },
           });

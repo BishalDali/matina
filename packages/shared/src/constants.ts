@@ -8,6 +8,7 @@ export const ADMIN_ROLES = [
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export const ORDER_STATUSES = [
+  'pending_payment',
   'confirmed',
   'processing',
   'packed',
@@ -20,6 +21,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  pending_payment: 'Awaiting Payment',
   confirmed: 'Order Confirmed',
   processing: 'Processing',
   packed: 'Packed',

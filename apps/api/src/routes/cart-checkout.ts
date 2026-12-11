@@ -571,12 +571,12 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
           paymentMethod: input.paymentMethod,
           paymentStatus: 'pending',
           paymentProofUrl: input.paymentProofUrl?.trim() || null,
-          status: 'confirmed',
+          status: input.paymentMethod === 'FONEPAY' ? 'pending_payment' : 'confirmed',
           idempotencyKey: input.idempotencyKey,
           items: { create: orderItemsData },
           history: {
             create: {
-              status: 'confirmed',
+              status: input.paymentMethod === 'FONEPAY' ? 'pending_payment' : 'confirmed',
               note:
                 input.paymentMethod === 'FONEPAY'
                   ? 'Order placed via Checkout by Fonepay — awaiting payment'

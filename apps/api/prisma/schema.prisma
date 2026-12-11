@@ -62,6 +62,7 @@ enum PageType {
 }
 
 enum OrderStatus {
+  pending_payment
   confirmed
   processing
   packed
