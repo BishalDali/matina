@@ -26,6 +26,7 @@ export function InventoryPage() {
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [filter, setFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [search, setSearch] = useState('');
 
   // Add / Restock form state
   const [categoryId, setCategoryId] = useState('');
@@ -127,6 +128,13 @@ export function InventoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search category, colour, size..."
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          />
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
@@ -278,7 +286,17 @@ export function InventoryPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows
+              .filter((r) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  r.category.name.toLowerCase().includes(q) ||
+                  r.colourName.toLowerCase().includes(q) ||
+                  r.size.toLowerCase().includes(q)
+                );
+              })
+              .map((r) => (
               <tr key={r.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{r.category.name}</td>
                 <td className="p-3">

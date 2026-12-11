@@ -23,6 +23,7 @@ interface DashboardData {
 export function DashboardPage() {
   const [range, setRange] = useState('month');
   const [data, setData] = useState<DashboardData | null>(null);
+  const [orderSearch, setOrderSearch] = useState('');
 
   useEffect(() => {
     adminFetch<DashboardData>(`/admin/dashboard?range=${range}`)
@@ -73,9 +74,18 @@ export function DashboardPage() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="border bg-white p-5 lg:col-span-2">
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-gray-600">
-                Recent Orders
-              </h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-600">
+                  Recent Orders
+                </h2>
+                <input
+                  type="search"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search order #, customer, phone..."
+                  className="border border-gray-300 bg-white px-2.5 py-1 text-xs"
+                />
+              </div>
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b text-xs uppercase text-gray-500">
@@ -86,7 +96,18 @@ export function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.recentOrders.map((o) => (
+                  {data.recentOrders
+                    .filter((o) => {
+                      const q = orderSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        o.orderNumber.toLowerCase().includes(q) ||
+                        o.customerName.toLowerCase().includes(q) ||
+                        o.phone.toLowerCase().includes(q) ||
+                        ORDER_STATUS_LABELS[o.status].toLowerCase().includes(q)
+                      );
+                    })
+                    .map((o) => (
                     <tr key={o.id} className="border-b last:border-0">
                       <td className="py-2.5 font-medium">{o.orderNumber}</td>
                       <td className="py-2.5">{o.customerName} ({o.phone})</td>

@@ -25,6 +25,7 @@ export function OffersPage() {
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const [productId, setProductId] = useState('');
   const [offerPriceNpr, setOfferPriceNpr] = useState<number | ''>('');
@@ -115,20 +116,29 @@ export function OffersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Prices &amp; Offers</h1>
           <p className="text-xs text-gray-500">
             Select a product to set promotional pricing and schedule offers.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
-        >
-          + Add Offer
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search product..."
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            onClick={openCreate}
+            className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
+          >
+            + Add Offer
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -145,7 +155,16 @@ export function OffersPage() {
             </tr>
           </thead>
           <tbody>
-            {offers.map((o) => {
+            {offers
+              .filter((o) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  (o.product?.name || '').toLowerCase().includes(q) ||
+                  String(o.offerPriceNpr).includes(q)
+                );
+              })
+              .map((o) => {
               const regular = o.product?.basePriceNpr ?? 0;
               const pct =
                 regular > 0 && o.offerPriceNpr < regular

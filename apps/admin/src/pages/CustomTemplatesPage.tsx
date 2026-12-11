@@ -28,6 +28,7 @@ export function CustomTemplatesPage() {
   const [templates, setTemplates] = useState<CustomTemplateRow[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -144,20 +145,29 @@ export function CustomTemplatesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Custom Wear Mockups</h1>
           <p className="text-xs text-gray-500">
             Upload Front &amp; Back PNG mockups for each colour of your T-Shirts, Sweatshirts, and Hoodies.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
-        >
-          + New Template
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search template, type..."
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            onClick={openCreate}
+            className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
+          >
+            + New Template
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -173,7 +183,16 @@ export function CustomTemplatesPage() {
             </tr>
           </thead>
           <tbody>
-            {templates.map((t) => (
+            {templates
+              .filter((t) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  t.name.toLowerCase().includes(q) ||
+                  t.garmentType.toLowerCase().includes(q)
+                );
+              })
+              .map((t) => (
               <tr key={t.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{t.name}</td>
                 <td className="p-3 text-xs uppercase">{t.garmentType}</td>

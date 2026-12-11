@@ -21,6 +21,7 @@ interface OrderSummary {
   deliveryNotes?: string | null;
   totalNpr: number;
   status: OrderStatus;
+  source?: string;
   paymentMethod?: string;
   paymentProofUrl?: string | null;
   trackingUrl: string | null;
@@ -48,6 +49,45 @@ export function OrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [products, setProducts] = useState<
+    Array<{
+      id: string;
+      name: string;
+      basePriceNpr: number;
+      variants: Array<{
+        id: string;
+        sku: string;
+        colourName: string;
+        size: string;
+        priceOverrideNpr?: number | null;
+        blankStock?: { availableQty: number } | null;
+        inventory?: { availableQty: number } | null;
+      }>;
+    }>
+  >([]);
+  const [newSource, setNewSource] = useState('instagram');
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newAddress, setNewAddress] = useState('');
+  const [newDeliveryNotes, setNewDeliveryNotes] = useState('');
+  const [newCityId, setNewCityId] = useState<number | ''>('');
+  const [newZoneId, setNewZoneId] = useState<number | ''>('');
+  const [newAreaId, setNewAreaId] = useState<number | ''>('');
+  const [newZones, setNewZones] = useState<Array<{ zone_id: number; zone_name: string }>>([]);
+  const [newAreas, setNewAreas] = useState<Array<{ area_id: number; area_name: string }>>([]);
+  const [newPaymentMethod, setNewPaymentMethod] = useState<'COD' | 'FONEPAY' | 'CASH' | 'BANK_TRANSFER'>('COD');
+  const [newPaymentStatus, setNewPaymentStatus] = useState<'pending' | 'paid'>('pending');
+  const [newDeliveryFee, setNewDeliveryFee] = useState('100');
+  const [newDiscount, setNewDiscount] = useState('0');
+  const [newInternalNotes, setNewInternalNotes] = useState('');
+  const [newItems, setNewItems] = useState<Array<{ variantId: string; quantity: number }>>([
+    { variantId: '', quantity: 1 },
+  ]);
+  const [createError, setCreateError] = useState('');
+  const [creatingOrder, setCreatingOrder] = useState(false);
   const [selected, setSelected] = useState<OrderSummary | null>(null);
   const [nextStatus, setNextStatus] = useState<OrderStatus>('confirmed');
   const [statusNote, setStatusNote] = useState('');
@@ -74,9 +114,116 @@ export function OrdersPage() {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (statusFilter) params.set('status', statusFilter);
+    if (sourceFilter) params.set('source', sourceFilter);
     const data = await adminFetch<OrderSummary[]>(`/admin/orders?${params.toString()}`);
     setOrders(data);
-  }, [q, statusFilter]);
+  }, [q, statusFilter, sourceFilter]);
+
+  const openCreateModal = () => {
+    setCreateError('');
+    setNewSource('instagram');
+    setNewCustomerName('');
+    setNewPhone('');
+    setNewEmail('');
+    setNewAddress('');
+    setNewDeliveryNotes('');
+    setNewCityId('');
+    setNewZoneId('');
+    setNewAreaId('');
+    setNewZones([]);
+    setNewAreas([]);
+    setNewPaymentMethod('COD');
+    setNewPaymentStatus('pending');
+    setNewDeliveryFee('100');
+    setNewDiscount('0');
+    setNewInternalNotes('');
+    setNewItems([{ variantId: '', quantity: 1 }]);
+    setShowCreateModal(true);
+
+    if (products.length === 0) {
+      adminFetch<typeof products>('/admin/products').then(setProducts).catch(() => {});
+    }
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+    if (cities.length === 0) {
+      fetch(`${apiBase}/storefront/pathao/cities`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d)) setCities(d);
+        })
+        .catch(() => {});
+    }
+  };
+
+  const allVariantOptions = products.flatMap((p) =>
+    p.variants.map((v) => {
+      const stock = v.blankStock?.availableQty ?? v.inventory?.availableQty ?? 0;
+      const price = v.priceOverrideNpr ?? p.basePriceNpr;
+      return {
+        value: v.id,
+        label: `${p.name} — ${v.colourName}/${v.size} (Stock: ${stock}) — ${formatNPR(price)}`,
+        price,
+        stock,
+      };
+    })
+  );
+
+  const createSubtotal = newItems.reduce((sum, it) => {
+    const opt = allVariantOptions.find((v) => v.value === it.variantId);
+    return sum + (opt ? opt.price * it.quantity : 0);
+  }, 0);
+  const createTotal = Math.max(
+    0,
+    createSubtotal - (Number(newDiscount) || 0) + (Number(newDeliveryFee) || 0)
+  );
+
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingOrder) return;
+    const validItems = newItems.filter((i) => i.variantId && i.quantity > 0);
+    if (validItems.length === 0) {
+      setCreateError('Please select at least one product variant.');
+      return;
+    }
+    setCreateError('');
+    setCreatingOrder(true);
+    try {
+      const selectedCity = cities.find((c) => c.city_id === Number(newCityId));
+      const selectedZone = newZones.find((z) => z.zone_id === Number(newZoneId));
+      const selectedArea = newAreas.find((a) => a.area_id === Number(newAreaId));
+      await adminFetch('/admin/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          source: newSource,
+          customerName: newCustomerName,
+          phone: newPhone,
+          email: newEmail,
+          address: newAddress,
+          deliveryNotes: newDeliveryNotes,
+          ...(selectedCity
+            ? { pathaoCityId: selectedCity.city_id, pathaoCityName: selectedCity.city_name }
+            : {}),
+          ...(selectedZone
+            ? { pathaoZoneId: selectedZone.zone_id, pathaoZoneName: selectedZone.zone_name }
+            : {}),
+          ...(selectedArea
+            ? { pathaoAreaId: selectedArea.area_id, pathaoAreaName: selectedArea.area_name }
+            : {}),
+          paymentMethod: newPaymentMethod,
+          paymentStatus: newPaymentStatus,
+          deliveryFeeNpr: Number(newDeliveryFee) || 0,
+          discountNpr: Number(newDiscount) || 0,
+          internalNotes: newInternalNotes,
+          items: validItems,
+        }),
+      });
+      setShowCreateModal(false);
+      await loadOrders();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Failed to create order');
+    } finally {
+      setCreatingOrder(false);
+    }
+  };
 
   useEffect(() => {
     loadOrders();
@@ -141,13 +288,29 @@ export function OrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Orders</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
+            type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search order #, name, phone..."
+            placeholder="Search order #, name, phone, source..."
             className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
           />
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          >
+            <option value="">All Sources</option>
+            <option value="website">Website</option>
+            <option value="instagram">Instagram</option>
+            <option value="facebook">Facebook</option>
+            <option value="tiktok">TikTok</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="phone">Phone</option>
+            <option value="walk_in">Walk-in</option>
+            <option value="other">Other</option>
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -158,6 +321,13 @@ export function OrdersPage() {
               <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="bg-terracotta px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-ivory"
+          >
+            + Create Order
+          </button>
         </div>
       </div>
 
@@ -166,6 +336,7 @@ export function OrdersPage() {
           <thead>
             <tr className="border-b bg-gray-50 text-xs uppercase text-gray-500">
               <th className="p-3">Order #</th>
+              <th className="p-3">Source</th>
               <th className="p-3">Customer</th>
               <th className="p-3">Location</th>
               <th className="p-3">Total (COD)</th>
@@ -178,6 +349,11 @@ export function OrdersPage() {
             {orders.map((o) => (
               <tr key={o.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{o.orderNumber}</td>
+                <td className="p-3">
+                  <span className="inline-block rounded bg-stone px-2 py-0.5 text-[11px] font-semibold uppercase text-charcoal">
+                    {o.source || 'website'}
+                  </span>
+                </td>
                 <td className="p-3">{o.customerName}<br /><span className="text-xs text-gray-500">{o.phone}</span></td>
                 <td className="p-3 text-xs">{o.district}, {o.province}</td>
                 <td className="p-3 font-medium">{formatNPR(o.totalNpr)}</td>
@@ -599,6 +775,296 @@ export function OrdersPage() {
                 {savingStatus ? 'Saving & Dispatching...' : 'Save Status Update'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto bg-white p-6">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h2 className="text-lg font-semibold">Create Manual Order</h2>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="text-sm text-gray-500">
+                Close
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrder} className="mt-4 space-y-4 text-sm">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Order Source *</label>
+                  <select
+                    value={newSource}
+                    onChange={(e) => setNewSource(e.target.value)}
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  >
+                    <option value="instagram">Instagram</option>
+                    <option value="facebook">Facebook</option>
+                    <option value="tiktok">TikTok</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="phone">Phone Call</option>
+                    <option value="walk_in">Walk-in / Store</option>
+                    <option value="website">Website</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Customer Name *</label>
+                  <input
+                    required
+                    value={newCustomerName}
+                    onChange={(e) => setNewCustomerName(e.target.value)}
+                    placeholder="Full Name"
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Phone *</label>
+                  <input
+                    required
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="98XXXXXXXX"
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Email (Optional)</label>
+                  <input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="customer@email.com"
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">City</label>
+                  <SearchableSelect
+                    className="mt-1"
+                    value={newCityId}
+                    placeholder="Select City..."
+                    searchPlaceholder="Search city..."
+                    options={cities.map((c) => ({ value: c.city_id, label: c.city_name }))}
+                    onChange={(val) => {
+                      const cid = val ? Number(val) : '';
+                      setNewCityId(cid);
+                      setNewZoneId('');
+                      setNewAreaId('');
+                      setNewAreas([]);
+                      if (cid) {
+                        const cityObj = cities.find((c) => c.city_id === cid);
+                        if (cityObj) {
+                          const isValley = /kathmandu|lalitpur|bhaktapur|valley/i.test(cityObj.city_name);
+                          setNewDeliveryFee(isValley ? '100' : '200');
+                        }
+                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                        fetch(`${apiBase}/storefront/pathao/cities/${cid}/zones`)
+                          .then((r) => r.json())
+                          .then((d) => {
+                            if (Array.isArray(d)) setNewZones(d);
+                          })
+                          .catch(() => setNewZones([]));
+                      } else {
+                        setNewZones([]);
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Zone</label>
+                  <SearchableSelect
+                    className="mt-1"
+                    value={newZoneId}
+                    disabled={!newCityId}
+                    placeholder="Select Zone..."
+                    searchPlaceholder="Search zone..."
+                    options={newZones.map((z) => ({ value: z.zone_id, label: z.zone_name }))}
+                    onChange={(val) => {
+                      const zid = val ? Number(val) : '';
+                      setNewZoneId(zid);
+                      setNewAreaId('');
+                      if (zid) {
+                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+                        fetch(`${apiBase}/storefront/pathao/zones/${zid}/areas`)
+                          .then((r) => r.json())
+                          .then((d) => {
+                            if (Array.isArray(d)) setNewAreas(d);
+                          })
+                          .catch(() => setNewAreas([]));
+                      } else {
+                        setNewAreas([]);
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Area</label>
+                  <SearchableSelect
+                    className="mt-1"
+                    value={newAreaId}
+                    disabled={!newZoneId}
+                    placeholder="Select Area..."
+                    searchPlaceholder="Search area..."
+                    options={newAreas.map((a) => ({ value: a.area_id, label: a.area_name }))}
+                    onChange={(val) => setNewAreaId(val ? Number(val) : '')}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Full Address *</label>
+                  <input
+                    required
+                    value={newAddress}
+                    onChange={(e) => setNewAddress(e.target.value)}
+                    placeholder="Street, Tole, Landmark..."
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Delivery Notes</label>
+                  <input
+                    value={newDeliveryNotes}
+                    onChange={(e) => setNewDeliveryNotes(e.target.value)}
+                    placeholder="Optional instructions"
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 border bg-gray-50 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase text-gray-600">
+                    Order Items (Deducts Inventory) *
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNewItems((prev) => [...prev, { variantId: '', quantity: 1 }])}
+                    className="text-xs font-semibold text-terracotta hover:underline"
+                  >
+                    + Add Item
+                  </button>
+                </div>
+                {newItems.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <div className="flex-1">
+                      <SearchableSelect
+                        value={item.variantId}
+                        placeholder="Select product variant..."
+                        searchPlaceholder="Search product, colour, size..."
+                        options={allVariantOptions.map((v) => ({ value: v.value, label: v.label }))}
+                        onChange={(val) =>
+                          setNewItems((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, variantId: val } : row))
+                          )
+                        }
+                      />
+                    </div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={item.quantity}
+                      onChange={(e) =>
+                        setNewItems((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, quantity: Math.max(1, Number(e.target.value) || 1) } : row
+                          )
+                        )
+                      }
+                      className="w-20 border bg-white px-2 py-2 text-sm"
+                    />
+                    {newItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Payment Method</label>
+                  <select
+                    value={newPaymentMethod}
+                    onChange={(e) => setNewPaymentMethod(e.target.value as any)}
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  >
+                    <option value="COD">COD</option>
+                    <option value="FONEPAY">Fonepay</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CASH">Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Payment Status</label>
+                  <select
+                    value={newPaymentStatus}
+                    onChange={(e) => setNewPaymentStatus(e.target.value as any)}
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Delivery Fee</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newDeliveryFee}
+                    onChange={(e) => setNewDeliveryFee(e.target.value)}
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-gray-500">Discount</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newDiscount}
+                    onChange={(e) => setNewDiscount(e.target.value)}
+                    className="mt-1 w-full border px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <input
+                value={newInternalNotes}
+                onChange={(e) => setNewInternalNotes(e.target.value)}
+                placeholder="Internal notes (e.g. IG handle @username, DM link)..."
+                className="w-full border px-3 py-2 text-sm"
+              />
+
+              <div className="flex items-center justify-between border-t pt-3 text-sm font-semibold">
+                <span>Subtotal: {formatNPR(createSubtotal)}</span>
+                <span>Total: {formatNPR(createTotal)}</span>
+              </div>
+
+              {createError && (
+                <p className="border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {createError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={creatingOrder}
+                className="w-full bg-terracotta py-2.5 text-xs font-semibold uppercase tracking-wider text-ivory disabled:opacity-50"
+              >
+                {creatingOrder ? 'Creating Order...' : 'Create Order & Deduct Inventory'}
+              </button>
+            </form>
           </div>
         </div>
       )}

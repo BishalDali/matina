@@ -53,6 +53,7 @@ export function CrudResourcePage({
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, any>>({});
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     const data = await adminFetch<Array<Record<string, any>>>(endpoint);
@@ -136,17 +137,26 @@ export function CrudResourcePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{title}</h1>
-        {allowCreate && createFields && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
-          >
-            + Add New
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={`Search ${title.toLowerCase()}...`}
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          />
+          {allowCreate && createFields && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
+            >
+              + Add New
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -161,7 +171,17 @@ export function CrudResourcePage({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, idx) => (
+            {rows
+              .filter((row) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return columns.some((c) =>
+                  String(getNestedValue(row, c.key) ?? '')
+                    .toLowerCase()
+                    .includes(q)
+                );
+              })
+              .map((row, idx) => (
               <tr key={row.id || row.key || idx} className="border-b last:border-0">
                 {columns.map((c) => (
                   <td key={c.key} className="p-3">

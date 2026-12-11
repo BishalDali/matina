@@ -48,6 +48,17 @@ export function Navbar() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
     apiFetch<NavData>('/storefront/navigation')
       .then((data) => {
         setNav(data);
@@ -73,6 +84,7 @@ export function Navbar() {
   };
 
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-cream bg-ivory/95 backdrop-blur">
       {nav.announcement?.isVisible && nav.announcement.text && (
         <div
@@ -254,53 +266,126 @@ export function Navbar() {
           </form>
         </div>
       )}
+    </header>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-charcoal/50" onClick={() => setMobileOpen(false)} />
-          <div className="relative z-10 flex w-80 max-w-full flex-col bg-ivory p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-cream pb-4">
+        <div className="fixed inset-0 z-[100] flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="relative z-10 flex h-[100dvh] w-80 max-w-[85vw] flex-col overflow-y-auto bg-[#FAF7F2] text-charcoal shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-cream bg-[#FAF7F2] px-6 py-4">
               <span className="font-serif text-xl font-semibold tracking-[0.2em]">MATINA</span>
-              <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+                className="rounded p-1.5 text-charcoal hover:bg-stone"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-6 flex flex-col gap-4 text-sm font-medium">
-              <Link href="/" onClick={() => setMobileOpen(false)}>Home</Link>
-              <Link href="/shop" onClick={() => setMobileOpen(false)}>Shop All</Link>
-              <div className="border-t border-cream pt-3">
-                <p className="mb-2 text-xs uppercase tracking-wider text-charcoal/60">Categories</p>
-                <div className="flex flex-col gap-2 pl-2">
+            <nav className="flex flex-1 flex-col gap-1 px-4 py-4 text-sm font-medium">
+              <Link
+                href="/"
+                onClick={() => setMobileOpen(false)}
+                className="rounded px-3 py-2.5 hover:bg-stone"
+              >
+                Home
+              </Link>
+              <Link
+                href="/shop"
+                onClick={() => setMobileOpen(false)}
+                className="rounded px-3 py-2.5 hover:bg-stone"
+              >
+                Shop All
+              </Link>
+
+              <div className="my-2 border-t border-cream pt-3">
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-charcoal/55">
+                  Categories
+                </p>
+                <div className="flex flex-col gap-0.5">
                   {nav.categories.map((cat) => (
-                    <Link key={cat.id} href={`/category/${cat.slug}`} onClick={() => setMobileOpen(false)}>
+                    <Link
+                      key={cat.id}
+                      href={`/category/${cat.slug}`}
+                      onClick={() => setMobileOpen(false)}
+                      className="rounded px-3 py-2 text-charcoal/85 hover:bg-stone"
+                    >
                       {cat.name}
                     </Link>
                   ))}
                 </div>
               </div>
-              <div className="border-t border-cream pt-3">
-                <p className="mb-2 text-xs uppercase tracking-wider text-charcoal/60">Collections</p>
-                <div className="flex flex-col gap-2 pl-2">
+
+              <div className="my-2 border-t border-cream pt-3">
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-charcoal/55">
+                  Collections
+                </p>
+                <div className="flex flex-col gap-0.5">
                   {nav.collections.map((col) => (
-                    <Link key={col.id} href={`/collections/${col.slug}`} onClick={() => setMobileOpen(false)}>
+                    <Link
+                      key={col.id}
+                      href={`/collections/${col.slug}`}
+                      onClick={() => setMobileOpen(false)}
+                      className="rounded px-3 py-2 text-charcoal/85 hover:bg-stone"
+                    >
                       {col.name}
                     </Link>
                   ))}
                 </div>
               </div>
-              <div className="border-t border-cream pt-3 flex flex-col gap-3">
-                <Link href="/customize" onClick={() => setMobileOpen(false)} className="font-semibold text-terracotta">
+
+              <div className="my-2 flex flex-col gap-0.5 border-t border-cream pt-3">
+                <Link
+                  href="/customize"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded px-3 py-2.5 font-semibold text-terracotta hover:bg-stone"
+                >
                   Customize Your Wear
                 </Link>
-                <Link href="/our-story" onClick={() => setMobileOpen(false)}>Our Story</Link>
-                <Link href="/track-order" onClick={() => setMobileOpen(false)}>Track Order</Link>
-                <Link href="/faq" onClick={() => setMobileOpen(false)}>FAQ & Shipping</Link>
-                <Link href="/contact" onClick={() => setMobileOpen(false)}>Contact</Link>
+                <Link
+                  href="/our-story"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded px-3 py-2 hover:bg-stone"
+                >
+                  Our Story
+                </Link>
+                <Link
+                  href="/track-order"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded px-3 py-2 hover:bg-stone"
+                >
+                  Track Order
+                </Link>
+                <Link
+                  href="/faq"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded px-3 py-2 hover:bg-stone"
+                >
+                  FAQ &amp; Shipping
+                </Link>
+                <Link
+                  href="/contact"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded px-3 py-2 hover:bg-stone"
+                >
+                  Contact
+                </Link>
+                <Link
+                  href={customer ? '/account' : '/login'}
+                  onClick={() => setMobileOpen(false)}
+                  className="mt-2 rounded border border-cream bg-white px-3 py-2.5 text-center font-semibold text-charcoal hover:bg-stone"
+                >
+                  {customer ? `Account (${customer.fullName.split(' ')[0]})` : 'Sign In / Register'}
+                </Link>
               </div>
-            </div>
+            </nav>
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }

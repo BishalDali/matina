@@ -37,6 +37,7 @@ export function ProductsPage() {
   const [collections, setCollections] = useState<Array<{ id: string; name: string }>>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
+  const [search, setSearch] = useState('');
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -297,15 +298,24 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Products</h1>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
-        >
-          + Add Product
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search product, SKU, category..."
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            onClick={openCreate}
+            className="bg-terracotta px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ivory"
+          >
+            + Add Product
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -323,7 +333,18 @@ export function ProductsPage() {
             </tr>
           </thead>
           <tbody>
-            {products.map((p) => {
+            {products
+              .filter((p) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.name.toLowerCase().includes(q) ||
+                  p.skuPrefix.toLowerCase().includes(q) ||
+                  p.category.name.toLowerCase().includes(q) ||
+                  p.status.toLowerCase().includes(q)
+                );
+              })
+              .map((p) => {
               const totalStock = p.variants.reduce(
                 (s, v) => s + (v.blankStock?.availableQty ?? v.inventory?.availableQty ?? 0),
                 0

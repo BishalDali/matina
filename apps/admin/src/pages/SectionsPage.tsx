@@ -21,6 +21,7 @@ export function SectionsPage() {
   const [bodyText, setBodyText] = useState('');
   const [ctaText, setCtaText] = useState('');
   const [ctaLink, setCtaLink] = useState('');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     const data = await adminFetch<SectionRow[]>('/admin/sections');
@@ -78,11 +79,20 @@ export function SectionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Homepage Sections</h1>
-        <p className="text-xs text-gray-500">
-          Reorder, toggle visibility, edit headings, and preview section content before publishing.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Homepage Sections</h1>
+          <p className="text-xs text-gray-500">
+            Reorder, toggle visibility, edit headings, and preview section content before publishing.
+          </p>
+        </div>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search section title, type..."
+          className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+        />
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -97,7 +107,17 @@ export function SectionsPage() {
             </tr>
           </thead>
           <tbody>
-            {sections.map((s) => (
+            {sections
+              .filter((s) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  s.title.toLowerCase().includes(q) ||
+                  (s.subtitle || '').toLowerCase().includes(q) ||
+                  s.sectionType.toLowerCase().includes(q)
+                );
+              })
+              .map((s) => (
               <tr key={s.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{s.displayOrder}</td>
                 <td className="p-3 text-xs uppercase text-gray-500">{s.sectionType}</td>

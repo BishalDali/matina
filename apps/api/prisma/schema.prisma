@@ -488,6 +488,7 @@ model Order {
   fonepayPrn      String?     @unique @map("fonepay_prn")
   fonepayTraceId String?     @map("fonepay_trace_id")
   status              OrderStatus @default(confirmed)
+  source              String      @default("website")
   trackingUrl         String?     @map("tracking_url")
   pathaoCityId        Int?        @map("pathao_city_id")
   pathaoCityName      String?     @map("pathao_city_name")

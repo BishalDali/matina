@@ -40,6 +40,7 @@ export function CustomOrdersPage() {
   const [selected, setSelected] = useState<CustomOrderRow | null>(null);
   const [nextStatus, setNextStatus] = useState('pending_review');
   const [internalNotes, setInternalNotes] = useState('');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     const data = await adminFetch<CustomOrderRow[]>('/admin/custom-orders');
@@ -74,11 +75,20 @@ export function CustomOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Custom Wear Designs</h1>
-        <p className="text-xs text-gray-500">
-          Review customer-submitted garment mockups, uploaded artwork, and production status.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Custom Wear Designs</h1>
+          <p className="text-xs text-gray-500">
+            Review customer-submitted garment mockups, uploaded artwork, and production status.
+          </p>
+        </div>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search request #, customer, phone, template..."
+          className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+        />
       </div>
 
       <div className="overflow-x-auto border bg-white">
@@ -95,7 +105,19 @@ export function CustomOrdersPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows
+              .filter((r) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  r.requestNumber.toLowerCase().includes(q) ||
+                  r.customerName.toLowerCase().includes(q) ||
+                  r.phone.toLowerCase().includes(q) ||
+                  r.template.name.toLowerCase().includes(q) ||
+                  r.status.toLowerCase().includes(q)
+                );
+              })
+              .map((r) => (
               <tr key={r.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{r.requestNumber}</td>
                 <td className="p-3">

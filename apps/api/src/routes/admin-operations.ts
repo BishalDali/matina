@@ -1,10 +1,13 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import sharp from 'sharp';
+import { z } from 'zod';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
+import { calculateDeliveryFee, resolveProductPrice } from '../lib/pricing';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
 import {
   createPathaoOrder,
@@ -77,16 +80,18 @@ adminOperationsRouter.get(
   requirePermission('orders:read'),
   async (req, res, next) => {
     try {
-      const { q, status } = req.query as { q?: string; status?: string };
+      const { q, status, source } = req.query as { q?: string; status?: string; source?: string };
       const orders = await prisma.order.findMany({
         where: {
           ...(status ? { status: status as any } : {}),
+          ...(source ? { source } : {}),
           ...(q
             ? {
                 OR: [
                   { orderNumber: { contains: q, mode: 'insensitive' } },
                   { customerName: { contains: q, mode: 'insensitive' } },
                   { phone: { contains: q } },
+                  { source: { contains: q, mode: 'insensitive' } },
                 ],
               }
             : {}),
@@ -95,6 +100,267 @@ adminOperationsRouter.get(
         include: { items: true },
       });
       res.json(orders);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const adminCreateOrderSchema = z.object({
+  source: z.string().trim().min(1).max(40).default('instagram'),
+  customerName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(25),
+  email: z.string().trim().email().optional().or(z.literal('')),
+  address: z.string().trim().min(3).max(220),
+  deliveryNotes: z.string().trim().max(500).optional().or(z.literal('')),
+  pathaoCityId: z.number().int().positive().optional().nullable(),
+  pathaoCityName: z.string().trim().max(120).optional().nullable(),
+  pathaoZoneId: z.number().int().positive().optional().nullable(),
+  pathaoZoneName: z.string().trim().max(120).optional().nullable(),
+  pathaoAreaId: z.number().int().positive().optional().nullable(),
+  pathaoAreaName: z.string().trim().max(120).optional().nullable(),
+  paymentMethod: z.enum(['COD', 'FONEPAY', 'CASH', 'BANK_TRANSFER']).default('COD'),
+  paymentStatus: z.enum(['pending', 'paid']).default('pending'),
+  deliveryFeeNpr: z.number().int().min(0).optional().nullable(),
+  discountNpr: z.number().int().min(0).default(0),
+  internalNotes: z.string().trim().max(1000).optional().or(z.literal('')),
+  items: z
+    .array(
+      z.object({
+        variantId: z.string().min(1),
+        quantity: z.number().int().min(1).max(100),
+      })
+    )
+    .min(1),
+});
+
+adminOperationsRouter.post(
+  '/orders',
+  requirePermission('orders:write'),
+  async (req, res, next) => {
+    try {
+      const input = adminCreateOrderSchema.parse(req.body);
+      const locationStr = input.pathaoCityName || input.address || '';
+      const isValleyCity = /kathmandu|lalitpur|bhaktapur|valley/i.test(locationStr);
+      const resolvedDistrict = input.pathaoCityName || (isValleyCity ? 'Kathmandu' : 'Outside Valley');
+      const resolvedProvince = isValleyCity ? 'Bagmati' : 'Outside Valley';
+
+      const createdOrder = await prisma.$transaction(async (tx) => {
+        let subtotalNpr = 0;
+        const orderItemsData: Array<{
+          productId: string;
+          variantId: string;
+          productNameSnapshot: string;
+          colourSnapshot: string;
+          sizeSnapshot: string;
+          skuSnapshot: string;
+          regularPriceSnapshot: number;
+          unitPriceSnapshot: number;
+          quantity: number;
+          lineTotalNpr: number;
+        }> = [];
+        const blankMovementsToLog: Array<{
+          blankStockId: string;
+          variantId: string;
+          quantity: number;
+          label: string;
+        }> = [];
+        const legacyMovementsToLog: Array<{ variantId: string; quantity: number }> = [];
+
+        const sortedItems = [...input.items].sort((a, b) =>
+          a.variantId.localeCompare(b.variantId)
+        );
+
+        for (const item of sortedItems) {
+          const variant = await tx.productVariant.findUniqueOrThrow({
+            where: { id: item.variantId },
+            include: {
+              product: { include: { offers: true } },
+            },
+          });
+
+          const blankStockId =
+            variant.blankStockId ??
+            (
+              await tx.blankStock.findUnique({
+                where: {
+                  categoryId_colourName_size: {
+                    categoryId: variant.product.categoryId,
+                    colourName: variant.colourName,
+                    size: variant.size,
+                  },
+                },
+                select: { id: true },
+              })
+            )?.id ??
+            null;
+
+          if (blankStockId) {
+            const lockedRows = await tx.$queryRaw<
+              Array<{ id: string; available_qty: number; is_active: boolean }>
+            >`SELECT id, available_qty, is_active FROM blank_stock WHERE id = ${blankStockId} FOR UPDATE`;
+            const blank = lockedRows[0];
+            if (!blank || !blank.is_active || blank.available_qty < item.quantity) {
+              throw Object.assign(
+                new Error(
+                  `Insufficient blank stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+                ),
+                { status: 409 }
+              );
+            }
+            await tx.blankStock.update({
+              where: { id: blankStockId },
+              data: { availableQty: { decrement: item.quantity } },
+            });
+            blankMovementsToLog.push({
+              blankStockId,
+              variantId: variant.id,
+              quantity: item.quantity,
+              label: `${variant.product.name} (${variant.colourName}/${variant.size})`,
+            });
+          } else {
+            const lockedRows = await tx.$queryRaw<
+              Array<{ variant_id: string; available_qty: number }>
+            >`SELECT variant_id, available_qty FROM inventory WHERE variant_id = ${item.variantId} FOR UPDATE`;
+            const inv = lockedRows[0];
+            if (!inv || inv.available_qty < item.quantity) {
+              throw Object.assign(
+                new Error(
+                  `Insufficient stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+                ),
+                { status: 409 }
+              );
+            }
+            await tx.inventory.update({
+              where: { variantId: variant.id },
+              data: { availableQty: { decrement: item.quantity } },
+            });
+            legacyMovementsToLog.push({ variantId: variant.id, quantity: item.quantity });
+          }
+
+          const pricing = resolveProductPrice(
+            variant.product.basePriceNpr,
+            variant.priceOverrideNpr,
+            variant.product.offers,
+            variant.id
+          );
+          const lineTotalNpr = pricing.effectivePriceNpr * item.quantity;
+          subtotalNpr += lineTotalNpr;
+
+          await tx.product.update({
+            where: { id: variant.productId },
+            data: { salesCount: { increment: item.quantity } },
+          });
+
+          orderItemsData.push({
+            productId: variant.productId,
+            variantId: variant.id,
+            productNameSnapshot: variant.product.name,
+            colourSnapshot: variant.colourName,
+            sizeSnapshot: variant.size,
+            skuSnapshot: variant.sku,
+            regularPriceSnapshot: pricing.regularPriceNpr,
+            unitPriceSnapshot: pricing.effectivePriceNpr,
+            quantity: item.quantity,
+            lineTotalNpr,
+          });
+        }
+
+        const discountNpr = Math.min(input.discountNpr || 0, subtotalNpr);
+        const deliveryFeeNpr =
+          typeof input.deliveryFeeNpr === 'number'
+            ? input.deliveryFeeNpr
+            : await calculateDeliveryFee(
+                resolvedProvince,
+                resolvedDistrict,
+                subtotalNpr - discountNpr
+              );
+        const totalNpr = Math.max(0, subtotalNpr - discountNpr + deliveryFeeNpr);
+        const orderNumber = `MTN-${new Date().getFullYear()}-${Math.floor(
+          100000 + Math.random() * 900000
+        )}`;
+
+        const customer = await tx.customer.upsert({
+          where: { phone: input.phone },
+          update: {
+            fullName: input.customerName,
+            ...(input.email ? { email: input.email } : {}),
+          },
+          create: {
+            fullName: input.customerName,
+            phone: input.phone,
+            email: input.email || null,
+          },
+        });
+
+        const order = await tx.order.create({
+          data: {
+            orderNumber,
+            customerId: customer.id,
+            customerName: input.customerName,
+            phone: input.phone,
+            email: input.email || null,
+            province: resolvedProvince,
+            district: resolvedDistrict,
+            municipality: input.address,
+            wardNo: '',
+            streetTole: '',
+            deliveryNotes: input.deliveryNotes || null,
+            pathaoCityId: input.pathaoCityId ?? null,
+            pathaoCityName: input.pathaoCityName || null,
+            pathaoZoneId: input.pathaoZoneId ?? null,
+            pathaoZoneName: input.pathaoZoneName || null,
+            pathaoAreaId: input.pathaoAreaId ?? null,
+            pathaoAreaName: input.pathaoAreaName || null,
+            subtotalNpr,
+            discountNpr,
+            deliveryFeeNpr,
+            totalNpr,
+            paymentMethod: input.paymentMethod,
+            paymentStatus: input.paymentStatus,
+            status: 'confirmed',
+            source: input.source,
+            internalNotes: input.internalNotes || null,
+            idempotencyKey: crypto.randomUUID(),
+            items: { create: orderItemsData },
+            history: {
+              create: {
+                status: 'confirmed',
+                note: `Order created by admin (Source: ${input.source})`,
+                changedByAdminId: req.admin!.sub,
+              },
+            },
+          },
+          include: { items: true, history: true },
+        });
+
+        for (const m of blankMovementsToLog) {
+          await tx.blankStockMovement.create({
+            data: {
+              blankStockId: m.blankStockId,
+              delta: -m.quantity,
+              reason: 'order_placed',
+              note: `Admin order ${order.orderNumber} (${input.source}) — ${m.label}`,
+              orderId: order.id,
+            },
+          });
+        }
+        for (const m of legacyMovementsToLog) {
+          await tx.inventoryMovement.create({
+            data: {
+              variantId: m.variantId,
+              delta: -m.quantity,
+              reason: 'order_placed',
+              note: `Admin order ${order.orderNumber} (${input.source})`,
+              orderId: order.id,
+            },
+          });
+        }
+
+        return order;
+      });
+
+      res.status(201).json(createdOrder);
     } catch (err) {
       next(err);
     }
