@@ -60,10 +60,17 @@ fonepayRouter.post(
         return res.status(400).json({ error: 'This order has been cancelled.' });
       }
 
+      const cleanName = (order.customerName || '')
+        .replace(/[^a-zA-Z0-9 ]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const billId = cleanName
+        ? `${order.orderNumber}-${cleanName}`.slice(0, 45)
+        : order.orderNumber;
       const referenceLabel = makeAlphanumericPrn(order.orderNumber);
       const qr = await generateFonepayIntentQr({
         amount: order.totalNpr,
-        billId: order.orderNumber,
+        billId,
         referenceLabel,
       });
 
