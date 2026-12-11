@@ -27,7 +27,7 @@ fonepayRouter.get(
           error: 'Fonepay payment gateway is not configured yet.',
         });
       }
-      const banks = await fetchFonepayBanks(req.customer?.phone);
+      const banks = await fetchFonepayBanks();
       res.json({ banks });
     } catch (err) {
       next(err);
