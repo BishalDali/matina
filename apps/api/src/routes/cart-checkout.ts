@@ -344,11 +344,6 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
   try {
     const token = getOrCreateSessionToken(req, res);
     const input = checkoutSchema.parse(req.body);
-    if (input.paymentMethod === 'FONEPAY' && !input.paymentProofUrl?.trim()) {
-      return res.status(400).json({
-        error: 'Please upload your Fonepay QR payment screenshot before placing your order.',
-      });
-    }
     const authCustomerId = req.customer!.sub;
 
     // Idempotency check to prevent duplicate order on repeated clicks
@@ -584,7 +579,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
               status: 'confirmed',
               note:
                 input.paymentMethod === 'FONEPAY'
-                  ? 'Order placed via Fonepay QR — payment screenshot uploaded'
+                  ? 'Order placed via Checkout by Fonepay — awaiting payment'
                   : 'Order placed via Cash on Delivery',
             },
           },
