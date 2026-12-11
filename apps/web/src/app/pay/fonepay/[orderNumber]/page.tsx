@@ -45,6 +45,7 @@ export default function FonepayPaymentPage({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [appNotFoundOpen, setAppNotFoundOpen] = useState(false);
+  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
 
   // Detect mobile viewport by default
   useEffect(() => {
@@ -282,12 +283,19 @@ export default function FonepayPaymentPage({
                     onClick={() => handleOpenBankApp(bank)}
                     className="flex w-full items-center gap-3.5 px-4 py-3 text-left hover:bg-stone/40"
                   >
-                    {bank.bankIcon && (
+                    {bank.bankIcon && !failedIcons[bank.bankCode] ? (
                       <img
                         src={bank.bankIcon}
                         alt={bank.bankName}
                         className="h-8 w-8 shrink-0 object-contain"
+                        onError={() =>
+                          setFailedIcons((prev) => ({ ...prev, [bank.bankCode]: true }))
+                        }
                       />
+                    ) : (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-stone text-xs font-semibold text-charcoal">
+                        {bank.bankName.slice(0, 2).toUpperCase()}
+                      </span>
                     )}
                     <span className="text-sm font-medium text-[#0A0D12]">
                       {bank.bankName}

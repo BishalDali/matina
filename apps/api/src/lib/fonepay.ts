@@ -160,7 +160,10 @@ export async function fetchFonepayBanks(mobileNo?: string): Promise<FonepayBank[
   }
 
   const data = (await res.json()) as { bankDetails?: FonepayBank[] };
-  return data.bankDetails || [];
+  return (data.bankDetails || []).map((b) => ({
+    ...b,
+    bankIcon: b.bankIcon ? b.bankIcon.replace(/([^:]\/)\/+/g, '$1') : b.bankIcon,
+  }));
 }
 
 export interface FonepayQrResponse {
