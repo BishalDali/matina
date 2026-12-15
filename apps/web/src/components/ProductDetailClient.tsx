@@ -25,8 +25,6 @@ export interface CategorySizeChartRow {
   size: string;
   widthInches: string;
   lengthInches: string;
-  recommendedWeight: string;
-  recommendedHeight: string;
 }
 
 export interface ProductDetailData {
@@ -455,26 +453,6 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
 
                   {selectedSizeRow ? (
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      {selectedSizeRow.recommendedWeight && (
-                        <div className="border border-cream bg-ivory px-2.5 py-2">
-                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
-                            Rec. Weight
-                          </span>
-                          <span className="font-semibold text-charcoal">
-                            {selectedSizeRow.recommendedWeight}
-                          </span>
-                        </div>
-                      )}
-                      {selectedSizeRow.recommendedHeight && (
-                        <div className="border border-cream bg-ivory px-2.5 py-2">
-                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
-                            Rec. Height
-                          </span>
-                          <span className="font-semibold text-charcoal">
-                            {selectedSizeRow.recommendedHeight}
-                          </span>
-                        </div>
-                      )}
                       {selectedSizeRow.widthInches && (
                         <div className="border border-cream bg-ivory px-2.5 py-2">
                           <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
@@ -498,7 +476,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                     </div>
                   ) : (
                     <p className="text-xs text-charcoal/70">
-                      Select a size above to see recommended weight, height, and garment measurements.
+                      Select a size above to see garment measurements.
                     </p>
                   )}
                 </div>
@@ -530,8 +508,6 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                         <th className="px-2.5 py-2">Size</th>
                         <th className="px-2.5 py-2">Width (in)</th>
                         <th className="px-2.5 py-2">Length (in)</th>
-                        <th className="px-2.5 py-2">Rec. Weight</th>
-                        <th className="px-2.5 py-2">Rec. Height</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -548,8 +524,6 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                             <td className="px-2.5 py-2 font-semibold">{row.size}</td>
                             <td className="px-2.5 py-2">{row.widthInches || '—'}</td>
                             <td className="px-2.5 py-2">{row.lengthInches || '—'}</td>
-                            <td className="px-2.5 py-2">{row.recommendedWeight || '—'}</td>
-                            <td className="px-2.5 py-2">{row.recommendedHeight || '—'}</td>
                           </tr>
                         );
                       })}

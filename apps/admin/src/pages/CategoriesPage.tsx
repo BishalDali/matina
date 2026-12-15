@@ -6,8 +6,6 @@ export interface CategorySizeChartRow {
   size: string;
   widthInches: string;
   lengthInches: string;
-  recommendedWeight: string;
-  recommendedHeight: string;
 }
 
 interface CategoryRow {
@@ -27,8 +25,6 @@ const EMPTY_ROW = (): CategorySizeChartRow => ({
   size: '',
   widthInches: '',
   lengthInches: '',
-  recommendedWeight: '',
-  recommendedHeight: '',
 });
 
 export function CategoriesPage() {
@@ -87,12 +83,7 @@ export function CategoriesPage() {
     setSaving(true);
     try {
       const cleanRows = sizeChartRows.filter(
-        (r) =>
-          r.size.trim() ||
-          r.widthInches.trim() ||
-          r.lengthInches.trim() ||
-          r.recommendedWeight.trim() ||
-          r.recommendedHeight.trim()
+        (r) => r.size.trim() || r.widthInches.trim() || r.lengthInches.trim()
       );
       const payload = {
         name: name.trim(),
@@ -323,7 +314,7 @@ export function CategoriesPage() {
                       Category Size Chart (Shown on Product Detail when Size Selected)
                     </h3>
                     <p className="text-[11px] text-gray-500">
-                      Add rows for each size (e.g. M, L, XL) with Width, Length, Recommended Weight &amp; Height.
+                      Add rows for each size (e.g. M, L, XL) with Width (W) and Length (L) in inches.
                     </p>
                   </div>
                   <button
@@ -337,18 +328,16 @@ export function CategoriesPage() {
 
                 {sizeChartRows.length > 0 && (
                   <div className="space-y-2">
-                    <div className="grid grid-cols-[70px_1fr_1fr_1.2fr_1.2fr_44px] gap-2 text-[10px] font-semibold uppercase text-gray-500">
+                    <div className="grid grid-cols-[80px_1fr_1fr_44px] gap-2 text-[10px] font-semibold uppercase text-gray-500">
                       <span>Size</span>
                       <span>Width (W) in</span>
                       <span>Length (L) in</span>
-                      <span>Rec. Weight (kg)</span>
-                      <span>Rec. Height (ft/in)</span>
                       <span></span>
                     </div>
                     {sizeChartRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-[70px_1fr_1fr_1.2fr_1.2fr_44px] items-center gap-2"
+                        className="grid grid-cols-[80px_1fr_1fr_44px] items-center gap-2"
                       >
                         <input
                           placeholder="M"
@@ -379,30 +368,6 @@ export function CategoriesPage() {
                             setSizeChartRows((prev) =>
                               prev.map((r, i) =>
                                 i === idx ? { ...r, lengthInches: e.target.value } : r
-                              )
-                            )
-                          }
-                          className="border px-2 py-1.5 text-xs"
-                        />
-                        <input
-                          placeholder="40 - 60 kg"
-                          value={row.recommendedWeight}
-                          onChange={(e) =>
-                            setSizeChartRows((prev) =>
-                              prev.map((r, i) =>
-                                i === idx ? { ...r, recommendedWeight: e.target.value } : r
-                              )
-                            )
-                          }
-                          className="border px-2 py-1.5 text-xs"
-                        />
-                        <input
-                          placeholder={`4'11" - 5'4"`}
-                          value={row.recommendedHeight}
-                          onChange={(e) =>
-                            setSizeChartRows((prev) =>
-                              prev.map((r, i) =>
-                                i === idx ? { ...r, recommendedHeight: e.target.value } : r
                               )
                             )
                           }
