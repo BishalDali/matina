@@ -177,8 +177,8 @@ storefrontRouter.get('/home', async (_req, res, next) => {
         take: 20,
       }),
       prisma.product.findMany({
-        where: { status: 'published' },
-        orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }, { createdAt: 'desc' }],
+        where: { status: 'published', isFeatured: true },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
         take: 48,
         include: {
           category: { select: { id: true, name: true, slug: true } },
