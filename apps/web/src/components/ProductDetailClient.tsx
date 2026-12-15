@@ -33,7 +33,7 @@ export interface ProductDetailData {
   badges: string[];
   category: { name: string; slug: string };
   collections: Array<{ name: string; slug: string }>;
-  images: Array<{ id: string; url: string; altText: string | null }>;
+  images: Array<{ id: string; url: string; altText: string | null; colourName?: string | null }>;
   regularPriceNpr: number;
   effectivePriceNpr: number;
   discountPercent: number;
@@ -47,23 +47,6 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  const activeImg = product.images[activeIndex] ?? product.images[0] ?? null;
-
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
-      if (e.key === 'ArrowRight' && product.images.length > 1) {
-        setActiveIndex((prev) => (prev + 1) % product.images.length);
-      }
-      if (e.key === 'ArrowLeft' && product.images.length > 1) {
-        setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxOpen, product.images.length]);
-
   const colours = useMemo(() => {
     const map = new Map<string, string>();
     for (const v of product.variants) map.set(v.colourName, v.colourHex);
@@ -71,6 +54,32 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   }, [product.variants]);
 
   const [selectedColour, setSelectedColour] = useState(colours[0]?.name || '');
+
+  const visibleImages = useMemo(() => {
+    if (!selectedColour) return product.images;
+    const matched = product.images.filter(
+      (img) => img.colourName && img.colourName.toLowerCase() === selectedColour.toLowerCase()
+    );
+    return matched.length > 0 ? matched : product.images;
+  }, [product.images, selectedColour]);
+
+  const safeIndex = activeIndex < visibleImages.length ? activeIndex : 0;
+  const activeImg = visibleImages[safeIndex] ?? visibleImages[0] ?? null;
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'ArrowRight' && visibleImages.length > 1) {
+        setActiveIndex((prev) => (prev + 1) % visibleImages.length);
+      }
+      if (e.key === 'ArrowLeft' && visibleImages.length > 1) {
+        setActiveIndex((prev) => (prev - 1 + visibleImages.length) % visibleImages.length);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen, visibleImages.length]);
 
   const sizesForColour = useMemo(
     () => product.variants.filter((v) => v.colourName === selectedColour),
@@ -95,6 +104,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
 
   const handleColourChange = (colour: string) => {
     setSelectedColour(colour);
+    setActiveIndex(0);
     const matching = product.variants.filter((v) => v.colourName === colour);
     const firstInStock = matching.find((v) => v.availableQty > 0) ?? matching[0];
     setSelectedSize(firstInStock?.size || '');
@@ -133,10 +143,10 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         {/* Image Gallery */}
         <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col-reverse gap-3 sm:flex-row sm:gap-4 lg:sticky lg:top-24 lg:max-w-none lg:self-start">
-          {product.images.length > 1 && (
-            <div className="flex w-full gap-2.5 overflow-x-auto pb-1 sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:pb-0">
-              {product.images.map((img, idx) => {
-                const isActive = idx === activeIndex;
+          {visibleImages.length > 1 && (
+            <div className="flex w-full gap-2.5 overflow-x-auto pb-1 sm:max-h-[480px] sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:pr-1 sm:pb-0 lg:max-h-[560px]">
+              {visibleImages.map((img, idx) => {
+                const isActive = idx === safeIndex;
                 return (
                   <button
                     key={img.id}
@@ -161,7 +171,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
           )}
 
           <div
-            className={`group relative w-full aspect-[3/4] max-h-[70vh] overflow-hidden sm:flex-1 sm:min-w-0 lg:max-h-none ${
+            className={`group relative w-full aspect-[3/4] max-h-[65vh] overflow-hidden sm:flex-1 sm:min-w-0 sm:max-h-[480px] lg:max-h-[560px] ${
               activeImg ? '' : 'bg-stone'
             }`}
           >
@@ -190,12 +200,12 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
               </button>
             )}
 
-            {product.images.length > 1 && (
+            {visibleImages.length > 1 && (
               <>
                 <button
                   type="button"
                   onClick={() =>
-                    setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length)
+                    setActiveIndex((prev) => (prev - 1 + visibleImages.length) % visibleImages.length)
                   }
                   aria-label="Previous image"
                   className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/85 text-charcoal shadow-sm backdrop-blur-sm transition hover:bg-ivory sm:opacity-0 sm:group-hover:opacity-100"
@@ -204,14 +214,14 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveIndex((prev) => (prev + 1) % product.images.length)}
+                  onClick={() => setActiveIndex((prev) => (prev + 1) % visibleImages.length)}
                   aria-label="Next image"
                   className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/85 text-charcoal shadow-sm backdrop-blur-sm transition hover:bg-ivory sm:opacity-0 sm:group-hover:opacity-100"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
                 <div className="absolute bottom-3 right-3 rounded-full bg-charcoal/75 px-2.5 py-0.5 text-[11px] font-medium tracking-wider text-ivory">
-                  {activeIndex + 1} / {product.images.length}
+                  {safeIndex + 1} / {visibleImages.length}
                 </div>
               </>
             )}
@@ -241,12 +251,12 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                 alt={activeImg.altText || product.name}
                 className="max-h-[82vh] max-w-[90vw] object-contain"
               />
-              {product.images.length > 1 && (
+              {visibleImages.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={() =>
-                      setActiveIndex((prev) => (prev - 1 + product.images.length) % product.images.length)
+                      setActiveIndex((prev) => (prev - 1 + visibleImages.length) % visibleImages.length)
                     }
                     aria-label="Previous image"
                     className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/20 text-ivory transition hover:bg-ivory/35"
@@ -255,7 +265,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveIndex((prev) => (prev + 1) % product.images.length)}
+                    onClick={() => setActiveIndex((prev) => (prev + 1) % visibleImages.length)}
                     aria-label="Next image"
                     className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ivory/20 text-ivory transition hover:bg-ivory/35"
                   >
@@ -265,18 +275,18 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
               )}
             </div>
 
-            {product.images.length > 1 && (
+            {visibleImages.length > 1 && (
               <div
                 className="mt-4 flex max-w-full gap-2 overflow-x-auto py-1"
                 onClick={(e) => e.stopPropagation()}
               >
-                {product.images.map((img, idx) => (
+                {visibleImages.map((img, idx) => (
                   <button
                     key={img.id}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     className={`h-14 w-12 shrink-0 overflow-hidden border transition ${
-                      idx === activeIndex
+                      idx === safeIndex
                         ? 'border-terracotta opacity-100'
                         : 'border-ivory/25 opacity-60 hover:opacity-100'
                     }`}

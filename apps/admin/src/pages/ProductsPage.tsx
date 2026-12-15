@@ -18,7 +18,7 @@ interface ProductRow {
   status: 'draft' | 'published' | 'archived';
   category: { id: string; name: string };
   collections: Array<{ collection: { id: string; name: string } }>;
-  images: Array<{ id: string; url: string; imageType: string }>;
+  images: Array<{ id: string; url: string; imageType: string; colourName?: string | null }>;
   variants: Array<{
     id: string;
     sku: string;
@@ -51,9 +51,12 @@ export function ProductsPage() {
   const [fabricCare, setFabricCare] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [displayImage, setDisplayImage] = useState('');
+  const [displayColour, setDisplayColour] = useState('');
   const [hoverImage, setHoverImage] = useState('');
+  const [hoverColour, setHoverColour] = useState('');
   const [sideImage, setSideImage] = useState('');
-  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [sideColour, setSideColour] = useState('');
+  const [galleryImages, setGalleryImages] = useState<Array<{ url: string; colourName: string }>>([]);
   const [uploadingGallery, setUploadingGallery] = useState(false);
 
   // New variant fields (for initial create or adding variant while editing)
@@ -92,8 +95,11 @@ export function ProductsPage() {
     setFabricCare('');
     setIsFeatured(false);
     setDisplayImage('');
+    setDisplayColour('');
     setHoverImage('');
+    setHoverColour('');
     setSideImage('');
+    setSideColour('');
     setGalleryImages([]);
     setShowModal(true);
   };
@@ -120,10 +126,13 @@ export function ProductsPage() {
     const sideImg = p.images.find((i) => i.imageType === 'side');
     const restImgs = nonSide
       .filter((i) => i.id !== frontImg?.id && i.id !== backImg?.id)
-      .map((i) => i.url);
+      .map((i) => ({ url: i.url, colourName: i.colourName || '' }));
     setDisplayImage(frontImg?.url || '');
+    setDisplayColour(frontImg?.colourName || '');
     setHoverImage(backImg?.url || '');
+    setHoverColour(backImg?.colourName || '');
     setSideImage(sideImg?.url || '');
+    setSideColour(sideImg?.colourName || '');
     setGalleryImages(restImgs);
     setShowModal(true);
   };
@@ -144,7 +153,10 @@ export function ProductsPage() {
           return res.url;
         })
       );
-      setGalleryImages((prev) => [...prev.filter(Boolean), ...uploadedUrls]);
+      setGalleryImages((prev) => [
+        ...prev.filter((g) => Boolean(g.url)),
+        ...uploadedUrls.map((url) => ({ url, colourName: '' })),
+      ]);
     } finally {
       setUploadingGallery(false);
       e.target.value = '';
@@ -156,6 +168,7 @@ export function ProductsPage() {
     const validImages: Array<{
       url: string;
       altText: string;
+      colourName: string | null;
       imageType: 'front' | 'back' | 'side' | 'lifestyle';
       displayOrder: number;
     }> = [];
@@ -163,6 +176,7 @@ export function ProductsPage() {
       validImages.push({
         url: displayImage,
         altText: name,
+        colourName: displayColour || null,
         imageType: 'front',
         displayOrder: validImages.length,
       });
@@ -171,6 +185,7 @@ export function ProductsPage() {
       validImages.push({
         url: hoverImage,
         altText: name,
+        colourName: hoverColour || null,
         imageType: 'back',
         displayOrder: validImages.length,
       });
@@ -179,14 +194,16 @@ export function ProductsPage() {
       validImages.push({
         url: sideImage,
         altText: name,
+        colourName: sideColour || null,
         imageType: 'side',
         displayOrder: validImages.length,
       });
     }
-    for (const url of galleryImages.filter(Boolean)) {
+    for (const item of galleryImages.filter((g) => Boolean(g.url))) {
       validImages.push({
-        url,
+        url: item.url,
         altText: name,
+        colourName: item.colourName || null,
         imageType: 'lifestyle',
         displayOrder: validImages.length,
       });
@@ -290,7 +307,20 @@ export function ProductsPage() {
     );
   };
 
-  const primaryImage = displayImage || hoverImage || galleryImages.find(Boolean) || '';
+  const primaryImage =
+    displayImage || hoverImage || galleryImages.find((g) => Boolean(g.url))?.url || '';
+  const availableColours = Array.from(
+    new Set(
+      [
+        ...(editingProduct?.variants.map((v) => v.colourName) || []),
+        variantColour,
+        displayColour,
+        hoverColour,
+        sideColour,
+        ...galleryImages.map((g) => g.colourName),
+      ].filter(Boolean)
+    )
+  );
   const hasOffer = Boolean(offerPriceNpr && Number(offerPriceNpr) < Number(basePriceNpr));
   const discountPct = hasOffer
     ? calculateDiscountPercent(Number(basePriceNpr), Number(offerPriceNpr))
@@ -494,18 +524,46 @@ export function ProductsPage() {
                     </p>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <ImageUploader
-                      label="Display Cover Image"
-                      recommendedSize="900 × 1200 px (3:4)"
-                      value={displayImage}
-                      onChange={setDisplayImage}
-                    />
-                    <ImageUploader
-                      label="Hover Cover Image"
-                      recommendedSize="900 × 1200 px (3:4)"
-                      value={hoverImage}
-                      onChange={setHoverImage}
-                    />
+                    <div className="space-y-1.5">
+                      <ImageUploader
+                        label="Display Cover Image"
+                        recommendedSize="900 × 1200 px (3:4)"
+                        value={displayImage}
+                        onChange={setDisplayImage}
+                      />
+                      <select
+                        value={displayColour}
+                        onChange={(e) => setDisplayColour(e.target.value)}
+                        className="w-full border px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">Link to Colour: All Colours</option>
+                        {availableColours.map((c) => (
+                          <option key={c} value={c}>
+                            Colour: {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <ImageUploader
+                        label="Hover Cover Image"
+                        recommendedSize="900 × 1200 px (3:4)"
+                        value={hoverImage}
+                        onChange={setHoverImage}
+                      />
+                      <select
+                        value={hoverColour}
+                        onChange={(e) => setHoverColour(e.target.value)}
+                        className="w-full border px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">Link to Colour: All Colours</option>
+                        {availableColours.map((c) => (
+                          <option key={c} value={c}>
+                            Colour: {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div className="space-y-2.5 border-t pt-3">
@@ -531,7 +589,9 @@ export function ProductsPage() {
                         </label>
                         <button
                           type="button"
-                          onClick={() => setGalleryImages((prev) => [...prev, ''])}
+                          onClick={() =>
+                            setGalleryImages((prev) => [...prev, { url: '', colourName: '' }])
+                          }
                           className="text-xs font-semibold text-terracotta hover:underline"
                         >
                           + Add Slot
@@ -541,8 +601,8 @@ export function ProductsPage() {
 
                     {galleryImages.length > 0 && (
                       <div className="grid gap-3 sm:grid-cols-2">
-                        {galleryImages.map((imgUrl, idx) => (
-                          <div key={idx} className="relative border border-stone p-2">
+                        {galleryImages.map((imgItem, idx) => (
+                          <div key={idx} className="relative space-y-2 border border-stone p-2">
                             <div className="mb-1.5 flex items-center justify-between">
                               <span className="text-[11px] font-semibold uppercase text-charcoal/70">
                                 Gallery #{idx + 1}
@@ -588,13 +648,29 @@ export function ProductsPage() {
                             </div>
                             <ImageUploader
                               label=""
-                              value={imgUrl}
+                              value={imgItem.url}
                               onChange={(url) => {
                                 const copy = [...galleryImages];
-                                copy[idx] = url;
+                                copy[idx] = { ...copy[idx], url };
                                 setGalleryImages(copy);
                               }}
                             />
+                            <select
+                              value={imgItem.colourName}
+                              onChange={(e) => {
+                                const copy = [...galleryImages];
+                                copy[idx] = { ...copy[idx], colourName: e.target.value };
+                                setGalleryImages(copy);
+                              }}
+                              className="w-full border px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="">Link to Colour: All Colours</option>
+                              {availableColours.map((c) => (
+                                <option key={c} value={c}>
+                                  Colour: {c}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                         ))}
                       </div>
