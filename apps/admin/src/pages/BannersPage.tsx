@@ -52,7 +52,16 @@ interface HeroRailConfig {
   ctaLink: string;
   autoplay: boolean;
   hangerStyle: 'wood' | 'matte';
+  railCategoryIds?: string[];
   railItems: CustomRailItem[];
+}
+
+interface SimpleCategory {
+  id: string;
+  name: string;
+  slug: string;
+  displayOrder: number;
+  isPublished: boolean;
 }
 
 interface SimpleProduct {
@@ -73,12 +82,14 @@ const defaultHeroRail: HeroRailConfig = {
   ctaLink: '/shop',
   autoplay: true,
   hangerStyle: 'wood',
+  railCategoryIds: [],
   railItems: [],
 };
 
 export function BannersPage() {
   const [banners, setBanners] = useState<BannerRow[]>([]);
   const [products, setProducts] = useState<SimpleProduct[]>([]);
+  const [categories, setCategories] = useState<SimpleCategory[]>([]);
   const [heroRail, setHeroRail] = useState<HeroRailConfig>(defaultHeroRail);
   const [savingRail, setSavingRail] = useState(false);
   const [railSaved, setRailSaved] = useState(false);
@@ -88,16 +99,23 @@ export function BannersPage() {
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
 
   const load = useCallback(async () => {
-    const [data, settingsData, prodData] = await Promise.all([
+    const [data, settingsData, prodData, catData] = await Promise.all([
       adminFetch<BannerRow[]>('/admin/banners'),
       adminFetch<Array<{ key: string; valueJson: any }>>('/admin/settings').catch(() => []),
       adminFetch<SimpleProduct[]>('/admin/products').catch(() => []),
+      adminFetch<SimpleCategory[]>('/admin/categories').catch(() => []),
     ]);
     setBanners(data);
     setProducts(prodData.filter((p) => p.status === 'published'));
+    setCategories(catData.filter((c) => c.isPublished));
     const railSetting = settingsData.find((s) => s.key === 'hero_rail')?.valueJson;
     if (railSetting) {
-      setHeroRail({ ...defaultHeroRail, ...railSetting, railItems: railSetting.railItems || [] });
+      setHeroRail({
+        ...defaultHeroRail,
+        ...railSetting,
+        railCategoryIds: railSetting.railCategoryIds || [],
+        railItems: railSetting.railItems || [],
+      });
     }
   }, []);
 
@@ -363,6 +381,76 @@ export function BannersPage() {
                 <span>{p.name}</span>
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Rail Categories & Order */}
+        <div className="space-y-2 border-t pt-4">
+          <div>
+            <p className="text-xs font-semibold uppercase text-charcoal">
+              Rail Category Tabs &amp; Order
+            </p>
+            <p className="text-[11px] text-gray-500">
+              Select and order which categories appear above the clothing rail. Leave empty to show all published categories in their default display order.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {categories.map((cat) => {
+              const selectedIds = heroRail.railCategoryIds || [];
+              const idx = selectedIds.indexOf(cat.id);
+              const isSelected = idx !== -1;
+              return (
+                <div
+                  key={cat.id}
+                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs ${
+                    isSelected
+                      ? 'border-terracotta bg-terracotta/10 font-semibold text-charcoal'
+                      : 'border-gray-200 bg-white text-gray-600'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = isSelected
+                        ? selectedIds.filter((id) => id !== cat.id)
+                        : [...selectedIds, cat.id];
+                      setHeroRail({ ...heroRail, railCategoryIds: next });
+                    }}
+                  >
+                    {isSelected ? `${idx + 1}. ` : '+ '}
+                    {cat.name}
+                  </button>
+                  {isSelected && idx > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const copy = [...selectedIds];
+                        [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                        setHeroRail({ ...heroRail, railCategoryIds: copy });
+                      }}
+                      className="px-1 text-[10px] text-charcoal/70 hover:text-charcoal"
+                      title="Move earlier"
+                    >
+                      &larr;
+                    </button>
+                  )}
+                  {isSelected && idx < selectedIds.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const copy = [...selectedIds];
+                        [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                        setHeroRail({ ...heroRail, railCategoryIds: copy });
+                      }}
+                      className="px-1 text-[10px] text-charcoal/70 hover:text-charcoal"
+                      title="Move later"
+                    >
+                      &rarr;
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 

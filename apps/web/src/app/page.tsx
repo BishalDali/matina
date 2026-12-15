@@ -15,6 +15,7 @@ interface HomeResponse {
     ctaLink?: string;
     autoplay?: boolean;
     hangerStyle?: 'wood' | 'matte';
+    railCategoryIds?: string[];
     railItems?: CustomRailItem[];
   } | null;
   sections: Array<{
@@ -47,6 +48,7 @@ interface HomeResponse {
     name: string;
     slug: string;
     imageUrl: string | null;
+    displayOrder?: number;
   }>;
   collections: Array<{
     id: string;
@@ -56,6 +58,7 @@ interface HomeResponse {
     imageUrl: string | null;
   }>;
   featuredProducts: ProductCardProps[];
+  railProducts?: ProductCardProps[];
   instagramPosts: Array<{
     id: string;
     mediaUrl: string;
@@ -108,6 +111,9 @@ export default async function HomePage() {
                 <MatinaRailHero
                   key={section.id}
                   products={data!.featuredProducts}
+                  railProducts={data!.railProducts || data!.featuredProducts}
+                  categories={data!.categories}
+                  railCategoryIds={rail?.railCategoryIds}
                   customItems={rail?.railItems || []}
                   eyebrow={rail?.eyebrow}
                   heading={rail?.heading || hero?.heading}

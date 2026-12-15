@@ -7,6 +7,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { BannersPage } from './pages/BannersPage';
+import { CategoriesPage } from './pages/CategoriesPage';
 import { OffersPage } from './pages/OffersPage';
 import { SectionsPage } from './pages/SectionsPage';
 import { CustomOrdersPage } from './pages/CustomOrdersPage';
@@ -35,32 +36,7 @@ function ProtectedRoutes() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/banners" element={<BannersPage />} />
         <Route path="/sections" element={<SectionsPage />} />
-        <Route
-          path="/categories"
-          element={
-            <CrudResourcePage
-              title="Categories"
-              endpoint="/admin/categories"
-              previewType="tile"
-              columns={[
-                { key: 'imageUrl', label: 'Image', isImage: true },
-                { key: 'name', label: 'Name' },
-                { key: 'slug', label: 'Slug' },
-                { key: 'displayOrder', label: 'Order' },
-                { key: 'isPublished', label: 'Published' },
-              ]}
-              toggleField={{ key: 'isPublished', label: 'Visibility' }}
-              createFields={[
-                { key: 'name', label: 'Category Name', required: true },
-                { key: 'slug', label: 'Slug', required: true },
-                { key: 'imageUrl', label: 'Category Image', type: 'image', recommendedSize: '900 × 1200 px' },
-                { key: 'bannerUrl', label: 'Category Banner Image', type: 'image', recommendedSize: '1800 × 500 px' },
-                { key: 'description', label: 'Description' },
-                { key: 'displayOrder', label: 'Display Order', type: 'number' },
-              ]}
-            />
-          }
-        />
+        <Route path="/categories" element={<CategoriesPage />} />
         <Route
           path="/collections"
           element={

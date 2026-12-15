@@ -21,6 +21,14 @@ interface Variant {
   hasActiveOffer: boolean;
 }
 
+export interface CategorySizeChartRow {
+  size: string;
+  widthInches: string;
+  lengthInches: string;
+  recommendedWeight: string;
+  recommendedHeight: string;
+}
+
 export interface ProductDetailData {
   id: string;
   name: string;
@@ -31,7 +39,12 @@ export interface ProductDetailData {
   fabricCare: string | null;
   sizeGuide: { unit?: string; rows?: Array<{ size: string; chest: string; length: string }> } | null;
   badges: string[];
-  category: { name: string; slug: string };
+  category: {
+    name: string;
+    slug: string;
+    sizeChartImageUrl?: string | null;
+    sizeChartJson?: CategorySizeChartRow[] | null;
+  };
   collections: Array<{ name: string; slug: string }>;
   images: Array<{ id: string; url: string; altText: string | null; colourName?: string | null }>;
   regularPriceNpr: number;
@@ -92,6 +105,15 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [showFullCategoryChart, setShowFullCategoryChart] = useState(false);
+  const [diagramZoomOpen, setDiagramZoomOpen] = useState(false);
+
+  const categoryChartRows = Array.isArray(product.category.sizeChartJson)
+    ? product.category.sizeChartJson
+    : [];
+  const selectedSizeRow = categoryChartRows.find(
+    (r) => r.size.trim().toLowerCase() === selectedSize.trim().toLowerCase()
+  );
 
   const selectedVariant = product.variants.find(
     (v) => v.colourName === selectedColour && v.size === selectedSize
@@ -408,6 +430,161 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
               })}
             </div>
           </div>
+
+          {/* Category Size Chart & Fit Note */}
+          {(selectedSizeRow || categoryChartRows.length > 0 || product.category.sizeChartImageUrl) && (
+            <div className="mt-4 border border-cream bg-stone/35 p-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-charcoal">
+                      {selectedSizeRow
+                        ? `Size ${selectedSizeRow.size} Fit & Measurements`
+                        : `${product.category.name} Size Guide`}
+                    </p>
+                    {categoryChartRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFullCategoryChart((prev) => !prev)}
+                        className="text-[11px] font-semibold uppercase tracking-wider text-terracotta underline underline-offset-2 hover:text-maroon"
+                      >
+                        {showFullCategoryChart ? 'Hide Full Chart' : 'View Full Size Chart'}
+                      </button>
+                    )}
+                  </div>
+
+                  {selectedSizeRow ? (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {selectedSizeRow.recommendedWeight && (
+                        <div className="border border-cream bg-ivory px-2.5 py-2">
+                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
+                            Rec. Weight
+                          </span>
+                          <span className="font-semibold text-charcoal">
+                            {selectedSizeRow.recommendedWeight}
+                          </span>
+                        </div>
+                      )}
+                      {selectedSizeRow.recommendedHeight && (
+                        <div className="border border-cream bg-ivory px-2.5 py-2">
+                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
+                            Rec. Height
+                          </span>
+                          <span className="font-semibold text-charcoal">
+                            {selectedSizeRow.recommendedHeight}
+                          </span>
+                        </div>
+                      )}
+                      {selectedSizeRow.widthInches && (
+                        <div className="border border-cream bg-ivory px-2.5 py-2">
+                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
+                            Width (W)
+                          </span>
+                          <span className="font-semibold text-charcoal">
+                            {selectedSizeRow.widthInches}&quot;
+                          </span>
+                        </div>
+                      )}
+                      {selectedSizeRow.lengthInches && (
+                        <div className="border border-cream bg-ivory px-2.5 py-2">
+                          <span className="block text-[10px] uppercase tracking-wider text-charcoal/55">
+                            Length (L)
+                          </span>
+                          <span className="font-semibold text-charcoal">
+                            {selectedSizeRow.lengthInches}&quot;
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-charcoal/70">
+                      Select a size above to see recommended weight, height, and garment measurements.
+                    </p>
+                  )}
+                </div>
+
+                {product.category.sizeChartImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDiagramZoomOpen(true)}
+                    className="group relative w-full shrink-0 overflow-hidden border border-cream bg-white p-1.5 text-left transition hover:border-charcoal/40 sm:w-36"
+                    title="Click to enlarge measurement guide"
+                  >
+                    <img
+                      src={product.category.sizeChartImageUrl}
+                      alt={`${product.category.name} measurement guide`}
+                      className="h-28 w-full object-contain sm:h-24"
+                    />
+                    <span className="mt-1 block text-center text-[10px] font-medium uppercase tracking-wider text-charcoal/60 group-hover:text-terracotta">
+                      How to Measure
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {showFullCategoryChart && categoryChartRows.length > 0 && (
+                <div className="mt-3 overflow-x-auto border-t border-cream pt-3">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-charcoal text-[10px] uppercase tracking-wider text-ivory">
+                        <th className="px-2.5 py-2">Size</th>
+                        <th className="px-2.5 py-2">Width (in)</th>
+                        <th className="px-2.5 py-2">Length (in)</th>
+                        <th className="px-2.5 py-2">Rec. Weight</th>
+                        <th className="px-2.5 py-2">Rec. Height</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categoryChartRows.map((row, idx) => {
+                        const isSelected =
+                          row.size.trim().toLowerCase() === selectedSize.trim().toLowerCase();
+                        return (
+                          <tr
+                            key={idx}
+                            className={`border-b border-cream last:border-0 ${
+                              isSelected ? 'bg-terracotta/10 font-semibold text-charcoal' : 'bg-ivory'
+                            }`}
+                          >
+                            <td className="px-2.5 py-2 font-semibold">{row.size}</td>
+                            <td className="px-2.5 py-2">{row.widthInches || '—'}</td>
+                            <td className="px-2.5 py-2">{row.lengthInches || '—'}</td>
+                            <td className="px-2.5 py-2">{row.recommendedWeight || '—'}</td>
+                            <td className="px-2.5 py-2">{row.recommendedHeight || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {diagramZoomOpen && product.category.sizeChartImageUrl && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/85 p-4 backdrop-blur-sm"
+              onClick={() => setDiagramZoomOpen(false)}
+            >
+              <div
+                className="relative max-h-[88vh] max-w-3xl bg-white p-3 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDiagramZoomOpen(false)}
+                  aria-label="Close measurement guide"
+                  className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-charcoal/80 text-ivory hover:bg-charcoal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <img
+                  src={product.category.sizeChartImageUrl}
+                  alt={`${product.category.name} measurement guide`}
+                  className="max-h-[80vh] w-auto object-contain"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Stock Status */}
           {selectedVariant && (

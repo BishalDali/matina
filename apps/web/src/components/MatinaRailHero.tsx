@@ -38,8 +38,19 @@ interface RailBasketEntry {
   addedToBag?: boolean;
 }
 
+interface RailCategoryOption {
+  id: string;
+  name: string;
+  slug: string;
+  imageUrl?: string | null;
+  displayOrder?: number;
+}
+
 interface MatinaRailHeroProps {
   products: ProductCardProps[];
+  railProducts?: ProductCardProps[];
+  categories?: RailCategoryOption[];
+  railCategoryIds?: string[];
   customItems?: CustomRailItem[];
   heading?: string | null;
   subheading?: string | null;
@@ -96,6 +107,9 @@ function inferKind(name: string, category: string): RailGarment['kind'] {
 
 export function MatinaRailHero({
   products,
+  railProducts: allPoolProducts,
+  categories = [],
+  railCategoryIds,
   customItems = [],
   heading,
   subheading,
@@ -135,15 +149,45 @@ export function MatinaRailHero({
     setCoarse(window.matchMedia('(hover: none)').matches);
   }, []);
 
-  const validCustom = useMemo(
-    () => customItems.filter((c) => Boolean(c.imageUrl)),
-    [customItems]
+  const [selectedCategory, setSelectedCategory] = useState<string>('featured');
+
+  const productPool = useMemo(
+    () => (allPoolProducts && allPoolProducts.length > 0 ? allPoolProducts : products),
+    [allPoolProducts, products]
   );
 
-  const railProducts = useMemo(
-    () => products.slice(0, Math.max(0, 8 - validCustom.length)),
-    [products, validCustom.length]
+  const orderedCategories = useMemo(() => {
+    const withProducts = categories.filter((c) =>
+      productPool.some((p) => p.category.slug === c.slug || p.category.name === c.name)
+    );
+    if (railCategoryIds && railCategoryIds.length > 0) {
+      const byIdMap = new Map(withProducts.map((c) => [c.id, c]));
+      const ordered = railCategoryIds
+        .map((id) => byIdMap.get(id))
+        .filter((c): c is RailCategoryOption => Boolean(c));
+      if (ordered.length > 0) return ordered;
+    }
+    return withProducts;
+  }, [categories, productPool, railCategoryIds]);
+
+  const validCustom = useMemo(
+    () =>
+      selectedCategory === 'featured'
+        ? customItems.filter((c) => Boolean(c.imageUrl))
+        : [],
+    [customItems, selectedCategory]
   );
+
+  const railProducts = useMemo(() => {
+    if (selectedCategory === 'featured') {
+      return products.slice(0, Math.max(0, 8 - validCustom.length));
+    }
+    const cat = orderedCategories.find((c) => c.id === selectedCategory);
+    if (!cat) return products.slice(0, 8);
+    return productPool
+      .filter((p) => p.category.slug === cat.slug || p.category.name === cat.name)
+      .slice(0, 8);
+  }, [selectedCategory, products, validCustom.length, orderedCategories, productPool]);
 
   const garments: RailGarment[] = useMemo(
     () => [
@@ -297,20 +341,75 @@ export function MatinaRailHero({
         className="relative flex flex-col border-b border-cream bg-transparent pt-4 md:min-h-[82vh] md:justify-center"
         backdrop={<StudioLight />}
         header={
-          <div className="relative z-10 mx-auto flex w-full max-w-7xl items-baseline justify-between gap-6 px-4 pt-4 sm:px-6 lg:px-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
-              {eyebrow}
-            </p>
-            <div className="hidden items-center gap-4 text-[11px] font-medium uppercase tracking-[0.18em] text-charcoal/60 sm:flex">
-              <span className="inline-flex items-center gap-1 text-terracotta/90">
-                <ArrowDown className="h-3 w-3" />
-                Drag any piece to Basket
-              </span>
-              <span aria-hidden="true">&middot;</span>
-              <span>
-                <span className="tabular-nums">{total}</span> pieces on the rail
-              </span>
+          <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 pt-4 sm:px-6 lg:px-8">
+            <div className="flex items-baseline justify-between gap-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
+                {eyebrow}
+              </p>
+              <div className="hidden items-center gap-4 text-[11px] font-medium uppercase tracking-[0.18em] text-charcoal/60 md:flex">
+                <span className="inline-flex items-center gap-1 text-terracotta/90">
+                  <ArrowDown className="h-3 w-3" />
+                  Drag any piece to Basket
+                </span>
+                <span aria-hidden="true">&middot;</span>
+                <span>
+                  <span className="tabular-nums">{total}</span> pieces on the rail
+                </span>
+              </div>
             </div>
+
+            {orderedCategories.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('featured')}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-all ${
+                    selectedCategory === 'featured'
+                      ? 'border-charcoal bg-charcoal text-ivory shadow-sm'
+                      : 'border-charcoal/15 bg-ivory/80 text-charcoal/75 hover:border-charcoal/40 hover:text-charcoal'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      selectedCategory === 'featured' ? 'bg-terracotta' : 'bg-charcoal/30'
+                    }`}
+                  />
+                  Featured Rail
+                </button>
+                {orderedCategories.map((cat) => {
+                  const active = selectedCategory === cat.id;
+                  const count = productPool.filter(
+                    (p) => p.category.slug === cat.slug || p.category.name === cat.name
+                  ).length;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat.id)}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-all ${
+                        active
+                          ? 'border-charcoal bg-charcoal text-ivory shadow-sm'
+                          : 'border-charcoal/15 bg-ivory/80 text-charcoal/75 hover:border-charcoal/40 hover:text-charcoal'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          active ? 'bg-terracotta' : 'bg-charcoal/30'
+                        }`}
+                      />
+                      <span>{cat.name}</span>
+                      <span
+                        className={`text-[10px] tabular-nums ${
+                          active ? 'text-ivory/75' : 'text-charcoal/45'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         }
         aside={
@@ -576,7 +675,7 @@ export function MatinaRailHero({
                     context.close();
                     setBasketOpen(true);
                   }}
-                  className="inline-flex w-full items-center justify-center gap-2 border border-charcoal bg-ivory/70 py-2.5 text-xs font-semibold uppercase tracking-widest text-charcoal transition-colors hover:bg-charcoal hover:text-ivory"
+                  className="hidden w-full items-center justify-center gap-2 border border-charcoal bg-ivory/70 py-2.5 text-xs font-semibold uppercase tracking-widest text-charcoal transition-colors hover:bg-charcoal hover:text-ivory md:inline-flex"
                 >
                   <ShoppingBasket className="h-3.5 w-3.5" />
                   Put in Rail Basket
@@ -594,9 +693,9 @@ export function MatinaRailHero({
         }}
       />
 
-      {/* Persistent Draggable Rail Basket Tray */}
+      {/* Persistent Draggable Rail Basket Tray (Desktop/Tablet only) */}
       <div
-        className="fixed bottom-5 right-5 z-40 flex flex-col items-end"
+        className="fixed bottom-5 right-5 z-40 hidden flex-col items-end md:flex"
         style={{
           transform: `translate3d(${basketOffset.x}px, ${basketOffset.y}px, 0)`,
         }}
