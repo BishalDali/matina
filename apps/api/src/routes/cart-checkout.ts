@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
 import {
@@ -12,8 +13,14 @@ import {
 import { prisma } from '../lib/prisma';
 import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
-import { getApiPublicUrl, isOwnUploadUrl } from '../lib/env';
-import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
+import { isApiUrlUnder } from '../lib/env';
+import { imageUpload, storeImageAsWebp } from '../lib/uploads';
+import {
+  PAYMENT_PROOF_DIR,
+  PAYMENT_PROOF_PATH,
+  paymentProofFileName,
+  paymentProofUrl,
+} from './payment-proofs';
 import {
   calculateDeliveryFee,
   resolveProductPrice,
@@ -28,7 +35,6 @@ const trackLimiter = rateLimit({
   message: { error: 'Too many tracking attempts. Please try again later.' },
 });
 
-const proofUploadDir = path.join(PUBLIC_UPLOAD_DIR, 'payment-proofs');
 const proofUpload = imageUpload(5 * 1024 * 1024);
 
 cartCheckoutRouter.post(
@@ -40,15 +46,16 @@ cartCheckoutRouter.post(
       if (!req.file) {
         return res.status(400).json({ error: 'No payment screenshot provided' });
       }
-      const filename = await storeImageAsWebp({
+      const uuidName = await storeImageAsWebp({
         buffer: req.file.buffer,
         allowed: ['jpeg', 'png', 'webp'],
-        dir: proofUploadDir,
+        dir: PAYMENT_PROOF_DIR,
         maxWidth: 2000,
       });
-      res.status(201).json({
-        url: `${getApiPublicUrl()}/uploads/payment-proofs/${filename}`,
-      });
+      // Prefix with the uploader's id so only they (or staff) can fetch it.
+      const fileName = paymentProofFileName(req.customer!.sub, uuidName);
+      fs.renameSync(path.join(PAYMENT_PROOF_DIR, uuidName), path.join(PAYMENT_PROOF_DIR, fileName));
+      res.status(201).json({ url: paymentProofUrl(fileName) });
     } catch (err) {
       next(err);
     }
@@ -336,8 +343,8 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
     const input = checkoutSchema.parse(req.body);
     const authCustomerId = req.customer!.sub;
 
-    const paymentProofUrl = input.paymentProofUrl?.trim() || null;
-    if (paymentProofUrl && !isOwnUploadUrl(paymentProofUrl, 'payment-proofs')) {
+    const proofUrl = input.paymentProofUrl?.trim() || null;
+    if (proofUrl && !isApiUrlUnder(proofUrl, `${PAYMENT_PROOF_PATH}${authCustomerId}_`)) {
       return res.status(400).json({ error: 'Invalid payment proof. Please upload the screenshot again.' });
     }
 
@@ -553,7 +560,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
           totalNpr,
           paymentMethod: input.paymentMethod,
           paymentStatus: 'pending',
-          paymentProofUrl,
+          paymentProofUrl: proofUrl,
           status: input.paymentMethod === 'FONEPAY' ? 'pending_payment' : 'confirmed',
           idempotencyKey: input.idempotencyKey,
           items: { create: orderItemsData },

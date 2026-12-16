@@ -44,12 +44,17 @@ export function getApiPublicUrl(): string {
  * Rejects javascript:, data:, other hosts and path tricks.
  */
 export function isOwnUploadUrl(value: string, subdir: string): boolean {
+  return isApiUrlUnder(value, `/uploads/${subdir}/`);
+}
+
+/** True only for plain URLs on the API origin whose path starts with `pathPrefix`. */
+export function isApiUrlUnder(value: string, pathPrefix: string): boolean {
   try {
     const url = new URL(value);
     const api = new URL(getApiPublicUrl());
     return (
       url.origin === api.origin &&
-      url.pathname.startsWith(`/uploads/${subdir}/`) &&
+      url.pathname.startsWith(pathPrefix) &&
       !url.search &&
       !url.hash &&
       !url.username &&

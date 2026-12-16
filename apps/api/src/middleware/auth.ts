@@ -84,31 +84,31 @@ export function verifyAdminToken(token: string): AdminTokenClaims | null {
   }
 }
 
+/** Resolves the signed-in, active admin from the cookie, or null. */
+export async function getAdminFromRequest(req: Request): Promise<AdminJwtPayload | null> {
+  // Cookie only: admin tokens are never exposed to JavaScript (audit F-05).
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  const claims = token ? verifyAdminToken(token) : null;
+  if (!claims) return null;
+  const admin = await prisma.adminUser.findUnique({
+    where: { id: claims.sub },
+    select: { id: true, email: true, name: true, role: true, isActive: true, tokenVersion: true },
+  });
+  if (!admin || !admin.isActive || admin.tokenVersion !== claims.ver) return null;
+  return { sub: admin.id, email: admin.email, name: admin.name, role: admin.role };
+}
+
 /**
  * Admin session check (audits F-02, F-07): valid admin token from the cookie, admin still
  * exists and is active, token version matches, and role/name come from the database.
  */
 export async function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  // Cookie only: admin tokens are never exposed to JavaScript (audit F-05).
-  const token = req.cookies?.[ADMIN_COOKIE_NAME];
-  if (!token) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  const claims = verifyAdminToken(token);
-  if (!claims) {
-    return res.status(401).json({ error: 'Invalid or expired session' });
-  }
-
   try {
-    const admin = await prisma.adminUser.findUnique({
-      where: { id: claims.sub },
-      select: { id: true, email: true, name: true, role: true, isActive: true, tokenVersion: true },
-    });
-    if (!admin || !admin.isActive || admin.tokenVersion !== claims.ver) {
+    const admin = await getAdminFromRequest(req);
+    if (!admin) {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
-    req.admin = { sub: admin.id, email: admin.email, name: admin.name, role: admin.role };
+    req.admin = admin;
     return next();
   } catch (err) {
     return next(err);

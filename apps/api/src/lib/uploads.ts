@@ -110,7 +110,8 @@ export function publicUploadsStatic() {
   const router = express.Router();
   router.use((req, res, next) => {
     const ext = path.extname(req.path).toLowerCase();
-    if (!SERVABLE_IMAGE_EXT.has(ext)) {
+    // Payment proofs are private (audit F-13); old copies here must never be served.
+    if (req.path.startsWith('/payment-proofs/') || !SERVABLE_IMAGE_EXT.has(ext)) {
       return res.status(404).end();
     }
     return next();
