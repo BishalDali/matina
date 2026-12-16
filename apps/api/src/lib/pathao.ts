@@ -19,25 +19,57 @@ interface PathaoTokenCache {
   expiresAt: number;
 }
 
-export const PATHAO_PRESETS: Record<
-  PathaoEnvironment,
-  { baseUrl: string; clientId: string; clientSecret: string; username: string; password: string }
-> = {
-  sandbox: {
-    baseUrl: 'https://courier-api-sandbox.pathao.com',
-    clientId: 'QK9b69QaEv',
-    clientSecret: 'k12nLGgq0zM3a65Sp65el4SZO6dhhMIxR0rDCavz',
-    username: 'test.parcel@pathao.com',
-    password: 'lovePathao',
-  },
-  production: {
-    baseUrl: 'https://api-hermes.pathao.com',
-    clientId: 'J0dNEWmbLO',
-    clientSecret: 'p0GEpaLqoCG6tKYubr1jsm2Lc7DhtWtob2q82pYX',
-    username: '',
-    password: '',
-  },
+export const PATHAO_BASE_URLS: Record<PathaoEnvironment, string> = {
+  sandbox: 'https://courier-api-sandbox.pathao.com',
+  production: 'https://api-hermes.pathao.com',
 };
+
+/**
+ * Default credentials come only from the environment (audit F-04); nothing is kept in
+ * source. Values saved from the admin Settings page override these.
+ *   Production: PATHAO_CLIENT_ID, PATHAO_CLIENT_SECRET, PATHAO_USERNAME, PATHAO_PASSWORD
+ *   Sandbox:    PATHAO_SANDBOX_CLIENT_ID, PATHAO_SANDBOX_CLIENT_SECRET, ...
+ */
+function envDefaults(environment: PathaoEnvironment) {
+  const prefix = environment === 'sandbox' ? 'PATHAO_SANDBOX_' : 'PATHAO_';
+  return {
+    baseUrl: process.env[`${prefix}BASE_URL`] || PATHAO_BASE_URLS[environment],
+    clientId: process.env[`${prefix}CLIENT_ID`] || '',
+    clientSecret: process.env[`${prefix}CLIENT_SECRET`] || '',
+    username: process.env[`${prefix}USERNAME`] || '',
+    password: process.env[`${prefix}PASSWORD`] || '',
+  };
+}
+
+const MASK_PREFIX = '••••';
+
+function maskSecret(value: string): string {
+  if (!value) return '';
+  return `${MASK_PREFIX}${value.slice(-4)}`;
+}
+
+/** True when the admin UI sent back nothing new for a secret field. */
+function isUnchangedSecret(value: string | undefined): boolean {
+  return value === undefined || value === '' || value.startsWith(MASK_PREFIX);
+}
+
+export type MaskedPathaoConfig = Omit<PathaoConfig, 'clientSecret' | 'password'> & {
+  clientSecret: string;
+  password: string;
+  hasClientSecret: boolean;
+  hasPassword: boolean;
+};
+
+/** Config safe to send to the browser: secrets are masked. */
+export function maskPathaoConfig(config: PathaoConfig): MaskedPathaoConfig {
+  return {
+    ...config,
+    clientSecret: maskSecret(config.clientSecret),
+    password: maskSecret(config.password),
+    hasClientSecret: Boolean(config.clientSecret),
+    hasPassword: Boolean(config.password),
+  };
+}
 
 const CONFIG_KEY = 'pathao_config';
 const TOKEN_KEY = 'pathao_token';
@@ -51,15 +83,15 @@ export async function getPathaoConfig(): Promise<PathaoConfig> {
   const saved = (row?.valueJson ?? {}) as Partial<PathaoConfig>;
   const environment: PathaoEnvironment =
     saved.environment === 'production' ? 'production' : 'sandbox';
-  const preset = PATHAO_PRESETS[environment];
+  const preset = envDefaults(environment);
 
   return {
     environment,
     baseUrl: (saved.baseUrl || preset.baseUrl).replace(/\/+$/, ''),
     clientId: saved.clientId || preset.clientId,
     clientSecret: saved.clientSecret || preset.clientSecret,
-    username: saved.username ?? preset.username,
-    password: saved.password ?? preset.password,
+    username: saved.username || preset.username,
+    password: saved.password || preset.password,
     storeId: typeof saved.storeId === 'number' && saved.storeId > 0 ? saved.storeId : null,
   };
 }
@@ -72,24 +104,18 @@ export async function savePathaoConfig(next: Partial<PathaoConfig>): Promise<Pat
       : next.environment === 'sandbox'
       ? 'sandbox'
       : current.environment;
-  const preset = PATHAO_PRESETS[environment];
+  const preset = envDefaults(environment);
   const envChanged = environment !== current.environment;
+  const base = envChanged ? { ...preset, storeId: null } : current;
 
   const merged: PathaoConfig = {
     environment,
-    baseUrl: (envChanged ? preset.baseUrl : next.baseUrl || current.baseUrl || preset.baseUrl).replace(/\/+$/, ''),
-    clientId: envChanged ? (next.clientId || preset.clientId) : (next.clientId ?? current.clientId),
-    clientSecret: envChanged
-      ? (next.clientSecret || preset.clientSecret)
-      : (next.clientSecret ?? current.clientSecret),
-    username: next.username !== undefined ? next.username : envChanged ? preset.username : current.username,
-    password: next.password !== undefined ? next.password : envChanged ? preset.password : current.password,
-    storeId:
-      next.storeId !== undefined
-        ? next.storeId
-        : envChanged
-        ? null
-        : current.storeId ?? null,
+    baseUrl: ((envChanged ? '' : next.baseUrl) || base.baseUrl || preset.baseUrl).replace(/\/+$/, ''),
+    clientId: next.clientId || base.clientId,
+    clientSecret: isUnchangedSecret(next.clientSecret) ? base.clientSecret : next.clientSecret!,
+    username: next.username !== undefined && next.username !== '' ? next.username : base.username,
+    password: isUnchangedSecret(next.password) ? base.password : next.password!,
+    storeId: next.storeId !== undefined ? next.storeId : base.storeId ?? null,
   };
 
   await prisma.siteSetting.upsert({
@@ -98,7 +124,13 @@ export async function savePathaoConfig(next: Partial<PathaoConfig>): Promise<Pat
     update: { valueJson: merged as any },
   });
 
-  if (envChanged || next.username !== undefined || next.password !== undefined || next.clientId !== undefined) {
+  if (
+    envChanged ||
+    merged.username !== current.username ||
+    merged.password !== current.password ||
+    merged.clientId !== current.clientId ||
+    merged.clientSecret !== current.clientSecret
+  ) {
     await prisma.siteSetting.deleteMany({ where: { key: TOKEN_KEY } });
     locationCache.clear();
   }

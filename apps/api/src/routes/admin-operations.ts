@@ -11,7 +11,7 @@ import {
   fetchPathaoStores,
   getPathaoAccessToken,
   getPathaoConfig,
-  PATHAO_PRESETS,
+  maskPathaoConfig,
   savePathaoConfig,
 } from '../lib/pathao';
 import { getApiPublicUrl } from '../lib/env';
@@ -995,9 +995,14 @@ adminOperationsRouter.delete('/pages/:id', requirePermission('pages:write'), asy
   }
 });
 
+const PROTECTED_SETTING_KEYS = ['pathao_config', 'pathao_token'];
+
 adminOperationsRouter.get('/settings', requirePermission('*'), async (_req, res, next) => {
   try {
-    res.json(await prisma.siteSetting.findMany());
+    // Pathao credentials/tokens are managed only through /pathao/config (masked).
+    res.json(
+      await prisma.siteSetting.findMany({ where: { key: { notIn: PROTECTED_SETTING_KEYS } } })
+    );
   } catch (err) {
     next(err);
   }
@@ -1005,6 +1010,9 @@ adminOperationsRouter.get('/settings', requirePermission('*'), async (_req, res,
 
 adminOperationsRouter.put('/settings/:key', requirePermission('*'), async (req, res, next) => {
   try {
+    if (PROTECTED_SETTING_KEYS.includes(req.params.key)) {
+      return res.status(400).json({ error: 'This setting cannot be changed here.' });
+    }
     const setting = await prisma.siteSetting.upsert({
       where: { key: req.params.key },
       update: { valueJson: req.body.valueJson },
@@ -1020,19 +1028,8 @@ adminOperationsRouter.put('/settings/:key', requirePermission('*'), async (req, 
 adminOperationsRouter.get('/pathao/config', requirePermission('*'), async (_req, res, next) => {
   try {
     const config = await getPathaoConfig();
-    res.json({
-      ...config,
-      presets: {
-        sandbox: {
-          baseUrl: PATHAO_PRESETS.sandbox.baseUrl,
-          clientId: PATHAO_PRESETS.sandbox.clientId,
-        },
-        production: {
-          baseUrl: PATHAO_PRESETS.production.baseUrl,
-          clientId: PATHAO_PRESETS.production.clientId,
-        },
-      },
-    });
+    // Secrets are never sent to the browser (audit F-04).
+    res.json(maskPathaoConfig(config));
   } catch (err) {
     next(err);
   }
@@ -1041,7 +1038,7 @@ adminOperationsRouter.get('/pathao/config', requirePermission('*'), async (_req,
 adminOperationsRouter.put('/pathao/config', requirePermission('*'), async (req, res, next) => {
   try {
     const saved = await savePathaoConfig(req.body || {});
-    res.json(saved);
+    res.json(maskPathaoConfig(saved));
   } catch (err) {
     next(err);
   }
