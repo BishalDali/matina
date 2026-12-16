@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { AdminRole, hasPermission } from '@matina/shared';
+import { prisma } from '../lib/prisma';
 import { ADMIN_JWT_AUDIENCE, getAdminJwtSecret, getAdminOrigins, JWT_ISSUER } from '../lib/env';
 
 export interface AdminJwtPayload {
@@ -9,6 +10,14 @@ export interface AdminJwtPayload {
   name: string;
   role: AdminRole;
 }
+
+interface AdminTokenClaims {
+  sub: string;
+  ver: number;
+  type: 'admin';
+}
+
+export const ADMIN_SESSION_HOURS = 12;
 
 declare global {
   namespace Express {
@@ -49,40 +58,60 @@ export function adminCsrfGuard(req: Request, res: Response, next: NextFunction) 
   return next();
 }
 
-export function signAdminToken(payload: AdminJwtPayload): string {
-  return jwt.sign({ ...payload, type: 'admin' }, getAdminJwtSecret(), {
-    expiresIn: '7d',
+export function signAdminToken(admin: { id: string; tokenVersion: number }): string {
+  const claims: AdminTokenClaims = { sub: admin.id, ver: admin.tokenVersion, type: 'admin' };
+  return jwt.sign(claims, getAdminJwtSecret(), {
+    expiresIn: `${ADMIN_SESSION_HOURS}h`,
     issuer: JWT_ISSUER,
     audience: ADMIN_JWT_AUDIENCE,
   });
 }
 
-export function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  // Cookie only: admin tokens are never exposed to JavaScript (audit F-05).
-  const token = req.cookies?.[ADMIN_COOKIE_NAME];
-
-  if (!token) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
+/** Verifies the token signature and claims only; does not check the database. */
+export function verifyAdminToken(token: string): AdminTokenClaims | null {
   try {
     const decoded = jwt.verify(token, getAdminJwtSecret(), {
       algorithms: ['HS256'],
       issuer: JWT_ISSUER,
       audience: ADMIN_JWT_AUDIENCE,
-    }) as AdminJwtPayload & { type?: string };
-    if (decoded.type !== 'admin') {
+    }) as Partial<AdminTokenClaims>;
+    if (decoded.type !== 'admin' || typeof decoded.sub !== 'string' || typeof decoded.ver !== 'number') {
+      return null;
+    }
+    return decoded as AdminTokenClaims;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Admin session check (audits F-02, F-07): valid admin token from the cookie, admin still
+ * exists and is active, token version matches, and role/name come from the database.
+ */
+export async function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  // Cookie only: admin tokens are never exposed to JavaScript (audit F-05).
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const claims = verifyAdminToken(token);
+  if (!claims) {
+    return res.status(401).json({ error: 'Invalid or expired session' });
+  }
+
+  try {
+    const admin = await prisma.adminUser.findUnique({
+      where: { id: claims.sub },
+      select: { id: true, email: true, name: true, role: true, isActive: true, tokenVersion: true },
+    });
+    if (!admin || !admin.isActive || admin.tokenVersion !== claims.ver) {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
-    req.admin = {
-      sub: decoded.sub,
-      email: decoded.email,
-      name: decoded.name,
-      role: decoded.role,
-    };
+    req.admin = { sub: admin.id, email: admin.email, name: admin.name, role: admin.role };
     return next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired session' });
+  } catch (err) {
+    return next(err);
   }
 }
 

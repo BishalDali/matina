@@ -560,6 +560,8 @@ model AdminUser {
   role        AdminRole @default(manager)
   isActive    Boolean   @default(true) @map("is_active")
   lastLoginAt DateTime? @map("last_login_at")
+  /// Incremented on logout, password change, role change and deactivation to revoke sessions.
+  tokenVersion Int      @default(0) @map("token_version")
   createdAt   DateTime  @default(now()) @map("created_at")
 
   statusChanges       OrderStatusHistory[]

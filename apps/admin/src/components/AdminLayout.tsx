@@ -81,6 +81,12 @@ export function AdminLayout() {
         <div className="border-t border-white/10 p-4">
           <p className="text-xs font-medium">{user?.name}</p>
           <p className="text-[11px] uppercase tracking-wider text-ivory/50">{user?.role}</p>
+          <NavLink
+            to="/account/password"
+            className="mt-2 block text-[11px] text-ivory/70 underline hover:text-ivory"
+          >
+            Change password
+          </NavLink>
           <button
             type="button"
             onClick={logout}

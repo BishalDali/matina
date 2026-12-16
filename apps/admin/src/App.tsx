@@ -13,6 +13,7 @@ import { SectionsPage } from './pages/SectionsPage';
 import { CustomOrdersPage } from './pages/CustomOrdersPage';
 import { CustomTemplatesPage } from './pages/CustomTemplatesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { CrudResourcePage } from './pages/CrudResourcePage';
 
 function ProtectedRoutes() {
@@ -29,6 +30,7 @@ function ProtectedRoutes() {
     <Routes>
       <Route element={<AdminLayout />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/account/password" element={<ChangePasswordPage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/custom-orders" element={<CustomOrdersPage />} />
         <Route path="/custom-templates" element={<CustomTemplatesPage />} />
