@@ -16,6 +16,10 @@ import { customWearRouter } from './routes/custom-wear';
 import { customerAuthRouter } from './routes/customer-auth';
 import { fonepayRouter } from './routes/fonepay';
 import { errorHandler } from './middleware/error';
+import { assertRequiredSecrets } from './lib/env';
+
+// Refuse to start with missing or weak secrets rather than falling back to a known value.
+assertRequiredSecrets();
 
 const app = express();
 app.set('trust proxy', 1);

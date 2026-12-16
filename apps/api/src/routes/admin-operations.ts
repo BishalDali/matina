@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { calculateDeliveryFee, resolveProductPrice } from '../lib/pricing';
-import { requireAdminAuth, requirePermission } from '../middleware/auth';
+import { requireAdminAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 import {
   createPathaoOrder,
   createPathaoStore,
@@ -43,6 +43,14 @@ const upload = multer({
 
 adminOperationsRouter.post(
   '/uploads',
+  requireAnyPermission([
+    'products:write',
+    'banners:write',
+    'sections:write',
+    'collections:write',
+    'instagram:write',
+    'pages:write',
+  ]),
   upload.single('file'),
   async (req, res, next) => {
     try {
