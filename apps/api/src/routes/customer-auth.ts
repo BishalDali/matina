@@ -40,14 +40,32 @@ customerAuthRouter.post('/auth/register', authLimiter, async (req, res, next) =>
 
     const passwordHash = await bcrypt.hash(input.password, 12);
 
+    // SECURITY (F-01): a password-less record is created for phone/Instagram/walk-in
+    // orders. Without OTP we cannot prove the registrant owns that phone, so the
+    // record is reused only as an empty shell: every order, cart and wishlist link
+    // from before registration is detached first, and any stored contact data is
+    // replaced. Staff still see those orders by phone in the admin panel.
+    // TODO: once SMS OTP verification exists, keep the history when OTP succeeds.
     const customer = existing
-      ? await prisma.customer.update({
-          where: { id: existing.id },
-          data: {
-            fullName: input.fullName,
-            email: input.email || existing.email,
-            passwordHash,
-          },
+      ? await prisma.$transaction(async (tx) => {
+          await tx.order.updateMany({
+            where: { customerId: existing.id },
+            data: { customerId: null },
+          });
+          await tx.cart.updateMany({
+            where: { customerId: existing.id },
+            data: { customerId: null },
+          });
+          await tx.wishlistItem.deleteMany({ where: { customerId: existing.id } });
+          return tx.customer.update({
+            where: { id: existing.id },
+            data: {
+              fullName: input.fullName,
+              email: input.email || null,
+              passwordHash,
+              savedAddressesJson: [],
+            },
+          });
         })
       : await prisma.customer.create({
           data: {

@@ -90,9 +90,19 @@ export const orderStatusUpdateSchema = z.object({
   amountToCollect: z.number().min(0).optional(),
 });
 
+export const adminPasswordSchema = z
+  .string()
+  .min(10, 'Admin passwords must be at least 10 characters')
+  .max(200);
+
+export const adminChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: adminPasswordSchema,
+});
+
 export const adminUserCreateSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email(),
-  password: z.string().min(8),
+  password: adminPasswordSchema,
   role: z.enum(ADMIN_ROLES),
 });

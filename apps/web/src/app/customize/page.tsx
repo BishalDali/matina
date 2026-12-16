@@ -13,7 +13,9 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { formatNPR } from '@matina/shared';
+import Link from 'next/link';
 import { apiFetch, API_URL } from '@/lib/api';
+import { useCustomerAuth } from '@/components/CustomerAuthContext';
 import {
   GarmentMockupSvg,
   ArtworkLayer,
@@ -41,6 +43,8 @@ interface CustomTemplate {
 }
 
 export default function CustomizePage() {
+  const { customer, loading: authLoading } = useCustomerAuth();
+  const signInRequired = !authLoading && !customer;
   const [templates, setTemplates] = useState<CustomTemplate[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<CustomTemplate | null>(null);
   const [selectedColor, setSelectedColor] = useState<ColorOption>({
@@ -90,6 +94,10 @@ export default function CustomizePage() {
   const handleUploadDesign = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (signInRequired) {
+      setError('Please sign in to upload your artwork.');
+      return;
+    }
     setUploading(true);
     setError('');
     try {
@@ -98,6 +106,7 @@ export default function CustomizePage() {
       const res = await fetch(`${API_URL}/custom-wear/upload`, {
         method: 'POST',
         body: fd,
+        credentials: 'include',
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -171,6 +180,10 @@ export default function CustomizePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTemplate) return;
+    if (signInRequired) {
+      setError('Please sign in to submit a custom order request.');
+      return;
+    }
     if (!artwork && textLayers.length === 0) {
       setError('Please upload an artwork image or add at least one text layer.');
       return;
@@ -619,6 +632,15 @@ export default function CustomizePage() {
               <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Print instructions / notes (optional)" className="border border-cream bg-ivory px-3 py-2 text-sm sm:col-span-2" />
             </div>
 
+            {signInRequired && (
+              <p className="text-xs text-charcoal">
+                Please{' '}
+                <Link href="/login?next=/customize" className="underline font-semibold">
+                  sign in
+                </Link>{' '}
+                to upload artwork and submit a custom request.
+              </p>
+            )}
             {error && <p className="text-xs text-red-700">{error}</p>}
 
             <button

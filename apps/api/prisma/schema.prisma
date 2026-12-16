@@ -508,6 +508,7 @@ model Order {
   createdAt      DateTime    @default(now()) @map("created_at")
   updatedAt      DateTime    @updatedAt @map("updated_at")
 
+  paymentAttempts     PaymentAttempt[]
   items               OrderItem[]
   history             OrderStatusHistory[]
   movements           InventoryMovement[]
@@ -560,6 +561,8 @@ model AdminUser {
   role        AdminRole @default(manager)
   isActive    Boolean   @default(true) @map("is_active")
   lastLoginAt DateTime? @map("last_login_at")
+  /// Incremented on logout, password change, role change and deactivation to revoke sessions.
+  tokenVersion Int      @default(0) @map("token_version")
   createdAt   DateTime  @default(now()) @map("created_at")
 
   statusChanges       OrderStatusHistory[]
@@ -626,4 +629,23 @@ model ColorPreset {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("color_presets")
+}
+
+/// Every Fonepay PRN issued for an order, so a payment on an older QR is still found (audit F-09).
+model PaymentAttempt {
+  id        String   @id @default(cuid())
+  orderId   String   @map("order_id")
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider  String   @default("fonepay")
+  prn       String   @unique
+  amountNpr Int      @map("amount_npr")
+  qrString  String?  @map("qr_string")
+  qrMessage String?  @map("qr_message")
+  websocketId String? @map("websocket_id")
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([orderId, createdAt])
+  @@map("payment_attempts")
 }

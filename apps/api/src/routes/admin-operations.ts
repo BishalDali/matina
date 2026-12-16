@@ -1,73 +1,51 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import multer from 'multer';
-import sharp from 'sharp';
 import { z } from 'zod';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { calculateDeliveryFee, resolveProductPrice } from '../lib/pricing';
-import { requireAdminAuth, requirePermission } from '../middleware/auth';
+import { requireAdminAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 import {
   createPathaoOrder,
   createPathaoStore,
   fetchPathaoStores,
   getPathaoAccessToken,
   getPathaoConfig,
-  PATHAO_PRESETS,
+  maskPathaoConfig,
   savePathaoConfig,
 } from '../lib/pathao';
+import { getApiPublicUrl } from '../lib/env';
+import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
 
 export const adminOperationsRouter = Router();
 adminOperationsRouter.use(requireAdminAuth);
 
-const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (
-      ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'].includes(
-        file.mimetype
-      )
-    ) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only JPEG, PNG, WebP, and SVG images are allowed'));
-    }
-  },
-});
+const upload = imageUpload(15 * 1024 * 1024);
 
 adminOperationsRouter.post(
   '/uploads',
+  requireAnyPermission([
+    'products:write',
+    'banners:write',
+    'sections:write',
+    'collections:write',
+    'instagram:write',
+    'pages:write',
+  ]),
   upload.single('file'),
   async (req, res, next) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: 'No image file provided' });
       }
-      const baseUrl = process.env.API_PUBLIC_URL || 'http://localhost:4000';
-
-      if (req.file.mimetype === 'image/svg+xml') {
-        const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.svg`;
-        const outPath = path.join(uploadDir, filename);
-        fs.writeFileSync(outPath, req.file.buffer);
-        return res.status(201).json({ url: `${baseUrl}/uploads/${filename}` });
-      }
-
-      const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-      const outPath = path.join(uploadDir, filename);
-
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize({ width: 1600, withoutEnlargement: true })
-        .webp({ quality: 85 })
-        .toFile(outPath);
-
-      res.status(201).json({ url: `${baseUrl}/uploads/${filename}` });
+      // SVG is rasterised to WebP rather than stored, so no script can ever be served.
+      const filename = await storeImageAsWebp({
+        buffer: req.file.buffer,
+        allowed: ['jpeg', 'png', 'webp', 'svg'],
+        dir: PUBLIC_UPLOAD_DIR,
+        maxWidth: 1600,
+      });
+      res.status(201).json({ url: `${getApiPublicUrl()}/uploads/${filename}` });
     } catch (err) {
       next(err);
     }
@@ -280,18 +258,29 @@ adminOperationsRouter.post(
           100000 + Math.random() * 900000
         )}`;
 
-        const customer = await tx.customer.upsert({
+        // SECURITY (F-01): never overwrite an existing customer's details from an
+        // admin-entered phone, and never attach the order to a registered account
+        // (phone ownership is not verified). A new password-less contact record is
+        // created for walk-in/social buyers; if someone later registers with that
+        // phone, registration detaches these orders before issuing a session.
+        const existingCustomer = await tx.customer.findUnique({
           where: { phone: input.phone },
-          update: {
-            fullName: input.customerName,
-            ...(input.email ? { email: input.email } : {}),
-          },
-          create: {
-            fullName: input.customerName,
-            phone: input.phone,
-            email: input.email || null,
-          },
+          select: { id: true, passwordHash: true },
         });
+        const linkedCustomerId = existingCustomer
+          ? existingCustomer.passwordHash
+            ? null
+            : existingCustomer.id
+          : (
+              await tx.customer.create({
+                data: {
+                  fullName: input.customerName,
+                  phone: input.phone,
+                  email: input.email || null,
+                },
+                select: { id: true },
+              })
+            ).id;
 
         const initialStatus =
           input.paymentMethod === 'FONEPAY' && input.paymentStatus !== 'paid'
@@ -301,7 +290,7 @@ adminOperationsRouter.post(
         const order = await tx.order.create({
           data: {
             orderNumber,
-            customerId: customer.id,
+            customerId: linkedCustomerId,
             customerName: input.customerName,
             phone: input.phone,
             email: input.email || null,
@@ -922,11 +911,24 @@ adminOperationsRouter.delete('/reviews/:id', requirePermission('sections:write')
   }
 });
 
+const DELETED_PHONE_PREFIX = 'deleted:';
+
 adminOperationsRouter.get('/customers', requirePermission('customers:read'), async (_req, res, next) => {
   try {
+    // Explicit select: never return passwordHash (audit F-06).
     const customers = await prisma.customer.findMany({
+      where: { NOT: { phone: { startsWith: DELETED_PHONE_PREFIX } } },
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { orders: true } } },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+        passwordHash: false,
+        _count: { select: { orders: true } },
+      },
     });
     res.json(customers);
   } catch (err) {
@@ -959,9 +961,25 @@ adminOperationsRouter.delete('/shipping-rules/:id', requirePermission('*'), asyn
   }
 });
 
-adminOperationsRouter.delete('/customers/:id', requirePermission('customers:read'), async (req, res, next) => {
+// Anonymises rather than deletes, so order records and stats stay intact (audit F-08).
+adminOperationsRouter.delete('/customers/:id', requirePermission('customers:write'), async (req, res, next) => {
   try {
-    await prisma.customer.delete({ where: { id: req.params.id } });
+    const id = req.params.id;
+    await prisma.$transaction(async (tx) => {
+      await tx.customer.findUniqueOrThrow({ where: { id }, select: { id: true } });
+      await tx.cart.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.wishlistItem.deleteMany({ where: { customerId: id } });
+      await tx.customer.update({
+        where: { id },
+        data: {
+          fullName: 'Deleted customer',
+          phone: `${DELETED_PHONE_PREFIX}${id}`,
+          email: null,
+          passwordHash: null,
+          savedAddressesJson: [],
+        },
+      });
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -1006,9 +1024,14 @@ adminOperationsRouter.delete('/pages/:id', requirePermission('pages:write'), asy
   }
 });
 
+const PROTECTED_SETTING_KEYS = ['pathao_config', 'pathao_token'];
+
 adminOperationsRouter.get('/settings', requirePermission('*'), async (_req, res, next) => {
   try {
-    res.json(await prisma.siteSetting.findMany());
+    // Pathao credentials/tokens are managed only through /pathao/config (masked).
+    res.json(
+      await prisma.siteSetting.findMany({ where: { key: { notIn: PROTECTED_SETTING_KEYS } } })
+    );
   } catch (err) {
     next(err);
   }
@@ -1016,6 +1039,9 @@ adminOperationsRouter.get('/settings', requirePermission('*'), async (_req, res,
 
 adminOperationsRouter.put('/settings/:key', requirePermission('*'), async (req, res, next) => {
   try {
+    if (PROTECTED_SETTING_KEYS.includes(req.params.key)) {
+      return res.status(400).json({ error: 'This setting cannot be changed here.' });
+    }
     const setting = await prisma.siteSetting.upsert({
       where: { key: req.params.key },
       update: { valueJson: req.body.valueJson },
@@ -1031,19 +1057,8 @@ adminOperationsRouter.put('/settings/:key', requirePermission('*'), async (req, 
 adminOperationsRouter.get('/pathao/config', requirePermission('*'), async (_req, res, next) => {
   try {
     const config = await getPathaoConfig();
-    res.json({
-      ...config,
-      presets: {
-        sandbox: {
-          baseUrl: PATHAO_PRESETS.sandbox.baseUrl,
-          clientId: PATHAO_PRESETS.sandbox.clientId,
-        },
-        production: {
-          baseUrl: PATHAO_PRESETS.production.baseUrl,
-          clientId: PATHAO_PRESETS.production.clientId,
-        },
-      },
-    });
+    // Secrets are never sent to the browser (audit F-04).
+    res.json(maskPathaoConfig(config));
   } catch (err) {
     next(err);
   }
@@ -1052,7 +1067,7 @@ adminOperationsRouter.get('/pathao/config', requirePermission('*'), async (_req,
 adminOperationsRouter.put('/pathao/config', requirePermission('*'), async (req, res, next) => {
   try {
     const saved = await savePathaoConfig(req.body || {});
-    res.json(saved);
+    res.json(maskPathaoConfig(saved));
   } catch (err) {
     next(err);
   }

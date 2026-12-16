@@ -56,6 +56,8 @@ export function SettingsPage() {
   const [pathaoClientSecret, setPathaoClientSecret] = useState('');
   const [pathaoUsername, setPathaoUsername] = useState('');
   const [pathaoPassword, setPathaoPassword] = useState('');
+  const [pathaoSecretHint, setPathaoSecretHint] = useState('');
+  const [pathaoPasswordHint, setPathaoPasswordHint] = useState('');
   const [pathaoStoreId, setPathaoStoreId] = useState<string>('');
   const [pathaoStores, setPathaoStores] = useState<Array<{ store_id: number; store_name: string; store_address: string }>>([]);
   const [pathaoStatus, setPathaoStatus] = useState('');
@@ -90,14 +92,17 @@ export function SettingsPage() {
       clientSecret: string;
       username: string;
       password: string;
+      hasClientSecret: boolean;
+      hasPassword: boolean;
       storeId: number | null;
     }>('/admin/pathao/config')
       .then((cfg) => {
         setPathaoEnv(cfg.environment);
         setPathaoClientId(cfg.clientId || '');
-        setPathaoClientSecret(cfg.clientSecret || '');
+        // Secrets come back masked; leave the inputs empty so saving keeps them.
+        setPathaoSecretHint(cfg.hasClientSecret ? cfg.clientSecret : '');
+        setPathaoPasswordHint(cfg.hasPassword ? cfg.password : '');
         setPathaoUsername(cfg.username || '');
-        setPathaoPassword(cfg.password || '');
         setPathaoStoreId(cfg.storeId ? String(cfg.storeId) : '');
       })
       .catch(() => {});
@@ -489,17 +494,13 @@ export function SettingsPage() {
             onChange={(e) => {
               const env = e.target.value as 'sandbox' | 'production';
               setPathaoEnv(env);
-              if (env === 'sandbox') {
-                setPathaoClientId('QK9b69QaEv');
-                setPathaoClientSecret('k12nLGgq0zM3a65Sp65el4SZO6dhhMIxR0rDCavz');
-                setPathaoUsername('test.parcel@pathao.com');
-                setPathaoPassword('lovePathao');
-              } else {
-                setPathaoClientId('J0dNEWmbLO');
-                setPathaoClientSecret('p0GEpaLqoCG6tKYubr1jsm2Lc7DhtWtob2q82pYX');
-                setPathaoUsername('');
-                setPathaoPassword('');
-              }
+              // Credentials for the other environment come from the server's
+              // environment variables unless new values are entered here.
+              setPathaoClientId('');
+              setPathaoClientSecret('');
+              setPathaoUsername('');
+              setPathaoPassword('');
+              setPathaoStoreId('');
             }}
             className="border px-3 py-1.5 text-xs font-semibold uppercase"
           >
@@ -516,9 +517,11 @@ export function SettingsPage() {
             className="border px-3 py-2 text-sm"
           />
           <input
+            type="password"
+            autoComplete="off"
             value={pathaoClientSecret}
             onChange={(e) => setPathaoClientSecret(e.target.value)}
-            placeholder="Client Secret"
+            placeholder={pathaoSecretHint ? `Client Secret (saved ${pathaoSecretHint}, leave blank to keep)` : 'Client Secret'}
             className="border px-3 py-2 text-sm"
           />
           <input
@@ -531,7 +534,8 @@ export function SettingsPage() {
             type="password"
             value={pathaoPassword}
             onChange={(e) => setPathaoPassword(e.target.value)}
-            placeholder="Pathao Merchant Password"
+            autoComplete="new-password"
+            placeholder={pathaoPasswordHint ? `Merchant Password (saved ${pathaoPasswordHint}, leave blank to keep)` : 'Pathao Merchant Password'}
             className="border px-3 py-2 text-sm"
           />
           <input
