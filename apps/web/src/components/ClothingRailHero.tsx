@@ -833,6 +833,26 @@ export function ClothingRailHero({
 
   React.useEffect(() => { setPlaying(autoplay); }, [autoplay]);
 
+  // Autoplay only while the rail is on screen and the tab is visible. Each advance kicks the
+  // physics loop, which takes longer to settle than the autoplay interval, so without this the
+  // rail runs a requestAnimationFrame loop forever, even when scrolled out of view.
+  const [onScreen, setOnScreen] = React.useState(true);
+  React.useEffect(() => {
+    const stage = stageRef.current;
+    let inView = true;
+    const update = () => setOnScreen(inView && document.visibilityState === "visible");
+    const observer = typeof IntersectionObserver === "undefined" || !stage
+      ? null
+      : new IntersectionObserver((entries) => {
+          const entry = entries[entries.length - 1];
+          if (entry) { inView = entry.isIntersecting; update(); }
+        });
+    if (observer && stage) observer.observe(stage);
+    document.addEventListener("visibilitychange", update);
+    update();
+    return () => { observer?.disconnect(); document.removeEventListener("visibilitychange", update); };
+  }, []);
+
   React.useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -1085,7 +1105,7 @@ export function ClothingRailHero({
   const stop = React.useCallback(() => setPlaying(false), []);
 
   React.useEffect(() => {
-    if (!playing || reduced || openIndex !== null || count === 0 || !size.width) return;
+    if (!playing || !onScreen || reduced || openIndex !== null || count === 0 || !size.width) return;
     const first = window.setTimeout(function advance() {
       const current = live.current.active;
       choose(current === null ? 0 : (current + 1) % live.current.count);
@@ -1093,7 +1113,7 @@ export function ClothingRailHero({
     }, active === null ? 1100 : interval);
     let timer = first;
     return () => window.clearTimeout(timer);
-  }, [playing, reduced, openIndex, count, interval, size.width, choose, active]);
+  }, [playing, onScreen, reduced, openIndex, count, interval, size.width, choose, active]);
 
   const open = React.useCallback((index: number) => {
     stop();
