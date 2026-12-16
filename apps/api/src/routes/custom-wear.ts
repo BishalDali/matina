@@ -33,6 +33,24 @@ const dailyUploadCap = rateLimit({
 
 const designUpload = imageUpload(10 * 1024 * 1024);
 
+const coord = z.number().finite().min(-1000).max(1000);
+const scale = z.number().finite().min(0.01).max(20);
+const rotation = z.number().finite().min(-360).max(360);
+const hexColour = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+const ownDesignUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => isOwnUploadUrl(v, 'custom-designs'), {
+    message: 'Design image must be uploaded through the design uploader.',
+  });
+
+const requestLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { error: 'Too many custom requests. Please try again later.' },
+});
+
 const customRequestSchema = z.object({
   templateId: z.string().min(1),
   colourName: z.string().trim().min(1).max(60),
@@ -50,15 +68,47 @@ const customRequestSchema = z.object({
     .optional()
     .nullable(),
   customText: z.string().trim().max(120).optional().nullable(),
+  // Only known, bounded fields are stored (audit F-12).
   designConfig: z
     .object({
-      x: z.number().optional(),
-      y: z.number().optional(),
-      scale: z.number().optional(),
-      rotation: z.number().optional(),
-      textColor: z.string().optional(),
+      x: coord.optional(),
+      y: coord.optional(),
+      scale: scale.optional(),
+      rotation: rotation.optional(),
+      textColor: hexColour.optional(),
+      artwork: z
+        .object({
+          url: ownDesignUrl,
+          x: coord,
+          y: coord,
+          scale,
+          rotation,
+          opacity: z.number().min(0).max(1),
+          flipX: z.boolean(),
+        })
+        .strip()
+        .nullable()
+        .optional(),
+      textLayers: z
+        .array(
+          z
+            .object({
+              id: z.string().max(40),
+              text: z.string().max(120),
+              x: coord,
+              y: coord,
+              scale,
+              rotation,
+              color: hexColour,
+              fontFamily: z.enum(['serif', 'sans', 'mono']),
+              fontSize: z.number().min(4).max(200),
+            })
+            .strip()
+        )
+        .max(10)
+        .optional(),
     })
-    .passthrough()
+    .strip()
     .optional()
     .default({}),
   customerName: z.string().trim().min(2).max(120),
@@ -109,7 +159,7 @@ customWearRouter.post(
 );
 
 // Public: submit custom wear request
-customWearRouter.post('/custom-wear/requests', async (req, res, next) => {
+customWearRouter.post('/custom-wear/requests', requestLimiter, requireCustomerAuth, async (req, res, next) => {
   try {
     const input = customRequestSchema.parse(req.body);
     if (!input.designImageUrl && !input.customText) {

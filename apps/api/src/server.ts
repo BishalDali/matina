@@ -45,7 +45,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
+// Admin content (rich pages, sections) may be larger; everything public stays small (audit F-12).
+app.use('/api/v1/admin', express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 
 // Static uploaded images
