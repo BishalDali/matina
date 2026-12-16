@@ -911,11 +911,24 @@ adminOperationsRouter.delete('/reviews/:id', requirePermission('sections:write')
   }
 });
 
+const DELETED_PHONE_PREFIX = 'deleted:';
+
 adminOperationsRouter.get('/customers', requirePermission('customers:read'), async (_req, res, next) => {
   try {
+    // Explicit select: never return passwordHash (audit F-06).
     const customers = await prisma.customer.findMany({
+      where: { NOT: { phone: { startsWith: DELETED_PHONE_PREFIX } } },
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { orders: true } } },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+        passwordHash: false,
+        _count: { select: { orders: true } },
+      },
     });
     res.json(customers);
   } catch (err) {
@@ -948,9 +961,25 @@ adminOperationsRouter.delete('/shipping-rules/:id', requirePermission('*'), asyn
   }
 });
 
-adminOperationsRouter.delete('/customers/:id', requirePermission('customers:read'), async (req, res, next) => {
+// Anonymises rather than deletes, so order records and stats stay intact (audit F-08).
+adminOperationsRouter.delete('/customers/:id', requirePermission('customers:write'), async (req, res, next) => {
   try {
-    await prisma.customer.delete({ where: { id: req.params.id } });
+    const id = req.params.id;
+    await prisma.$transaction(async (tx) => {
+      await tx.customer.findUniqueOrThrow({ where: { id }, select: { id: true } });
+      await tx.cart.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.wishlistItem.deleteMany({ where: { customerId: id } });
+      await tx.customer.update({
+        where: { id },
+        data: {
+          fullName: 'Deleted customer',
+          phone: `${DELETED_PHONE_PREFIX}${id}`,
+          email: null,
+          passwordHash: null,
+          savedAddressesJson: [],
+        },
+      });
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

@@ -76,6 +76,8 @@ export function calculateDiscountPercent(regularPrice: number, offerPrice: numbe
   return Math.round(((regularPrice - offerPrice) / regularPrice) * 100);
 }
 
+// 'customers:write' (anonymise/delete customers) is intentionally granted only to
+// super_admin (via '*'). Add it to another role here if that role needs it.
 export const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
   super_admin: ['*'],
   manager: [
