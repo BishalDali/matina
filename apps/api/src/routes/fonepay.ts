@@ -1,14 +1,17 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireCustomerAuth } from '../middleware/customerAuth';
+import { settleFonepayIfPaid } from '../lib/payments';
 import {
-  checkFonepayPaymentStatus,
   fetchFonepayBanks,
   generateFonepayIntentQr,
   isFonepayConfigured,
 } from '../lib/fonepay';
 
 export const fonepayRouter = Router();
+
+/** How long an issued QR is shown again instead of creating a new PRN. */
+const QR_REUSE_MINUTES = 10;
 
 function makeAlphanumericPrn(orderNumber: string): string {
   const clean = orderNumber.replace(/[^a-zA-Z0-9]/g, '');
@@ -60,6 +63,34 @@ fonepayRouter.post(
         return res.status(400).json({ error: 'This order has been cancelled.' });
       }
 
+      // Audit F-09: a QR may already have been paid. Check every earlier PRN first, and
+      // reuse a recent pending QR instead of issuing a new one.
+      const settled = await settleFonepayIfPaid(order);
+      if (settled.paid) {
+        return res.json({ alreadyPaid: true, orderNumber: order.orderNumber });
+      }
+      const recent = await prisma.paymentAttempt.findFirst({
+        where: {
+          orderId: order.id,
+          amountNpr: order.totalNpr,
+          status: 'pending',
+          qrString: { not: null },
+          createdAt: { gt: new Date(Date.now() - QR_REUSE_MINUTES * 60 * 1000) },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (recent) {
+        return res.json({
+          alreadyPaid: false,
+          orderNumber: order.orderNumber,
+          amountNpr: order.totalNpr,
+          prn: recent.prn,
+          qrString: recent.qrString,
+          qrMessage: recent.qrMessage,
+          websocketId: recent.websocketId,
+        });
+      }
+
       const cleanName = (order.customerName || '')
         .replace(/[^a-zA-Z0-9 ]/g, ' ')
         .replace(/\s+/g, ' ')
@@ -74,13 +105,23 @@ fonepayRouter.post(
         referenceLabel,
       });
 
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          paymentMethod: 'FONEPAY',
-          fonepayPrn: qr.prn || referenceLabel,
-        },
-      });
+      const prn = qr.prn || referenceLabel;
+      await prisma.$transaction([
+        prisma.paymentAttempt.create({
+          data: {
+            orderId: order.id,
+            prn,
+            amountNpr: order.totalNpr,
+            qrString: qr.qrString,
+            qrMessage: qr.qrMessage,
+            websocketId: qr.websocketId,
+          },
+        }),
+        prisma.order.update({
+          where: { id: order.id },
+          data: { paymentMethod: 'FONEPAY', fonepayPrn: prn },
+        }),
+      ]);
 
       res.json({
         alreadyPaid: false,
@@ -132,40 +173,18 @@ fonepayRouter.post(
         });
       }
 
-      const statusRes = await checkFonepayPaymentStatus(order.fonepayPrn);
-      const isSuccess =
-        String(statusRes.paymentStatus).toLowerCase() === 'success';
-      const paidAmount = Number(statusRes.totalTransactionAmount ?? 0);
-
-      if (isSuccess && paidAmount >= order.totalNpr) {
-        await prisma.$transaction(async (tx) => {
-          await tx.order.update({
-            where: { id: order.id },
-            data: {
-              paymentStatus: 'paid',
-              fonepayTraceId: statusRes.fonepayTraceId
-                ? String(statusRes.fonepayTraceId)
-                : null,
-              status: 'confirmed',
-            },
-          });
-          await tx.orderStatusHistory.create({
-            data: {
-              orderId: order.id,
-              status: 'confirmed',
-              note: `Paid via Checkout by Fonepay (Trace ID: ${statusRes.fonepayTraceId ?? 'N/A'})`,
-            },
-          });
-        });
-
+      // Checks every PRN ever issued for this order, not just the latest (audit F-09).
+      const settled = await settleFonepayIfPaid(order);
+      if (settled.paid) {
         return res.json({
           paid: true,
           paymentStatus: 'success',
           orderNumber: order.orderNumber,
-          traceId: statusRes.fonepayTraceId,
-          message: statusRes.paymentMessage || 'Payment verified successfully.',
+          traceId: settled.statusRes.fonepayTraceId,
+          message: settled.statusRes.paymentMessage || 'Payment verified successfully.',
         });
       }
+      const statusRes = settled.lastStatus ?? { paymentStatus: 'pending', paymentMessage: '' };
 
       const rawMsg = statusRes.paymentMessage || '';
       const friendlyMsg =

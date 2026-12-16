@@ -165,16 +165,21 @@ export default function CheckoutPage() {
   const derivedProvince = isValleyCity ? 'Bagmati' : 'Outside Valley';
   const derivedDistrict = pathaoCityName || 'Kathmandu';
 
+  // The server decides the fee and COD eligibility from the selected Pathao city.
+  const [serverCodAvailable, setServerCodAvailable] = useState<boolean | null>(null);
   useEffect(() => {
-    apiFetch<{ deliveryFeeNpr: number }>('/checkout/delivery-fee', {
+    apiFetch<{ deliveryFeeNpr: number; codAvailable?: boolean }>('/checkout/delivery-fee', {
       method: 'POST',
-      body: JSON.stringify({ province: derivedProvince, district: derivedDistrict }),
+      body: JSON.stringify(pathaoCityId ? { pathaoCityId: Number(pathaoCityId) } : {}),
     })
-      .then((res) => setDeliveryFeeNpr(res.deliveryFeeNpr))
+      .then((res) => {
+        setDeliveryFeeNpr(res.deliveryFeeNpr);
+        setServerCodAvailable(typeof res.codAvailable === 'boolean' ? res.codAvailable : null);
+      })
       .catch(() => {});
-  }, [derivedProvince, derivedDistrict, cart.subtotalNpr]);
+  }, [pathaoCityId, cart.subtotalNpr]);
 
-  const codAllowed = isValleyCity;
+  const codAllowed = serverCodAvailable ?? isValleyCity;
 
   useEffect(() => {
     if (!codAllowed && paymentMethod === 'COD') {

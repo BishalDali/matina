@@ -8,11 +8,11 @@ import {
   trackOrderSchema,
   ORDER_STATUS_LABELS,
   OrderStatus,
-  isCodEligibleDistrict,
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
+import { resolveDeliveryLocation } from '../lib/delivery-location';
 import { isApiUrlUnder } from '../lib/env';
 import { imageUpload, storeImageAsWebp } from '../lib/uploads';
 import {
@@ -321,23 +321,30 @@ cartCheckoutRouter.post('/checkout/validate-coupon', async (req, res, next) => {
 cartCheckoutRouter.post('/checkout/delivery-fee', async (req, res, next) => {
   try {
     const token = getOrCreateSessionToken(req, res);
-    const { province = '', district = '' } = req.body as {
-      province?: string;
-      district?: string;
-    };
+    const { pathaoCityId } = req.body as { pathaoCityId?: number };
+    const location = await resolveDeliveryLocation(Number(pathaoCityId) || null);
     const cart = await buildCartResponse(token);
     const deliveryFeeNpr = await calculateDeliveryFee(
-      province,
-      district,
+      location?.province ?? 'Outside Valley',
+      location?.district ?? '',
       cart.subtotalNpr
     );
-    res.json({ deliveryFeeNpr });
+    res.json({ deliveryFeeNpr, codAvailable: Boolean(location?.isValley) });
   } catch (err) {
     next(err);
   }
 });
 
-cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) => {
+// Per-customer order rate limit (audit F-09).
+const orderLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => `customer:${req.customer?.sub ?? req.ip}`,
+  message: { error: 'Too many orders in a short time. Please try again later.' },
+});
+const MAX_OPEN_COD_ORDERS = 3;
+
+cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req, res, next) => {
   try {
     const token = getOrCreateSessionToken(req, res);
     const input = checkoutSchema.parse(req.body);
@@ -348,24 +355,45 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
       return res.status(400).json({ error: 'Invalid payment proof. Please upload the screenshot again.' });
     }
 
-    // Idempotency check to prevent duplicate order on repeated clicks
+    // Idempotency check to prevent duplicate order on repeated clicks. Scoped to this
+    // customer so a guessed key never returns someone else's order (audit F-09).
     const existingOrder = await prisma.order.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
       include: { items: true, history: true },
     });
     if (existingOrder) {
+      if (existingOrder.customerId !== authCustomerId) {
+        return res.status(409).json({ error: 'Please refresh the page and try again.' });
+      }
       return res.status(200).json(existingOrder);
     }
 
-    const locationForCod = input.pathaoCityName || input.district || '';
-    const isValleyCity = /kathmandu|lalitpur|bhaktapur|valley/i.test(locationForCod);
-    const resolvedDistrict = input.district || input.pathaoCityName || 'Kathmandu';
-    const resolvedProvince = input.province || (isValleyCity ? 'Bagmati' : 'Outside Valley');
+    // Fee and COD eligibility come from the verified Pathao city (audit F-09).
+    const location = await resolveDeliveryLocation(input.pathaoCityId);
+    if (!location) {
+      return res.status(400).json({ error: 'Please select a valid delivery city.' });
+    }
+    const resolvedDistrict = location.district;
+    const resolvedProvince = location.province;
 
-    if (input.paymentMethod === 'COD' && !(isValleyCity || isCodEligibleDistrict(resolvedDistrict))) {
-      return res.status(400).json({
-        error: 'Cash on Delivery (COD) is only available within Kathmandu Valley.',
+    if (input.paymentMethod === 'COD') {
+      if (!location.isValley) {
+        return res.status(400).json({
+          error: 'Cash on Delivery (COD) is only available within Kathmandu Valley.',
+        });
+      }
+      const openCodOrders = await prisma.order.count({
+        where: {
+          customerId: authCustomerId,
+          paymentMethod: 'COD',
+          status: { in: ['confirmed', 'processing', 'packed', 'shipped'] },
+        },
       });
+      if (openCodOrders >= MAX_OPEN_COD_ORDERS) {
+        return res.status(400).json({
+          error: 'You already have several Cash on Delivery orders in progress. Please pay online or wait until they are delivered.',
+        });
+      }
     }
 
     const cart = await prisma.cart.findUnique({
@@ -504,6 +532,14 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
       let discountNpr = 0;
       let appliedCouponCode: string | null = null;
       if (input.couponCode) {
+        // Lock the coupon row so concurrent orders cannot exceed maxUses (audit F-09).
+        const locked = await tx.$queryRaw<
+          Array<{ code: string; used_count: number; max_uses: number | null }>
+        >`SELECT code, used_count, max_uses FROM coupons WHERE code = ${input.couponCode.trim().toUpperCase()} FOR UPDATE`;
+        const couponRow = locked[0];
+        if (couponRow && couponRow.max_uses !== null && couponRow.used_count >= couponRow.max_uses) {
+          throw Object.assign(new Error('This coupon has reached its usage limit'), { status: 400 });
+        }
         const couponRes = await validateAndComputeCoupon(
           input.couponCode,
           subtotalNpr,

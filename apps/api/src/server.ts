@@ -19,6 +19,7 @@ import { paymentProofsRouter } from './routes/payment-proofs';
 import { errorHandler } from './middleware/error';
 import { adminCsrfGuard } from './middleware/auth';
 import { assertRequiredSecrets } from './lib/env';
+import { startPendingPaymentExpiryJob } from './lib/order-expiry';
 import { handleUploadErrors, publicUploadsStatic } from './lib/uploads';
 
 // Refuse to start with missing or weak secrets rather than falling back to a known value.
@@ -74,4 +75,5 @@ app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`Matina API running on http://localhost:${PORT}`);
+  startPendingPaymentExpiryJob();
 });
