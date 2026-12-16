@@ -17,6 +17,7 @@ import { customerAuthRouter } from './routes/customer-auth';
 import { fonepayRouter } from './routes/fonepay';
 import { errorHandler } from './middleware/error';
 import { assertRequiredSecrets } from './lib/env';
+import { handleUploadErrors, publicUploadsStatic } from './lib/uploads';
 
 // Refuse to start with missing or weak secrets rather than falling back to a known value.
 assertRequiredSecrets();
@@ -47,8 +48,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
 // Static uploaded images
-const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
-app.use('/uploads', express.static(uploadDir));
+app.use('/uploads', publicUploadsStatic());
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'matina-api' });
@@ -63,6 +63,7 @@ app.use('/api/v1/admin', adminAuthRouter);
 app.use('/api/v1/admin', adminCatalogueRouter);
 app.use('/api/v1/admin', adminOperationsRouter);
 
+app.use(handleUploadErrors);
 app.use(errorHandler);
 
 app.listen(PORT, () => {

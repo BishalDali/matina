@@ -1,49 +1,37 @@
 import { Router } from 'express';
-import fs from 'fs';
 import path from 'path';
-import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { nepalPhoneSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
+import { requireCustomerAuth } from '../middleware/customerAuth';
+import { getApiPublicUrl } from '../lib/env';
+import {
+  imageUpload,
+  PUBLIC_UPLOAD_DIR,
+  storeImageAsWebp,
+} from '../lib/uploads';
 
 export const customWearRouter = Router();
 
-const customUploadDir = path.resolve(
-  process.cwd(),
-  process.env.UPLOAD_DIR || 'uploads',
-  'custom-designs'
-);
-fs.mkdirSync(customUploadDir, { recursive: true });
+const customUploadDir = path.join(PUBLIC_UPLOAD_DIR, 'custom-designs');
 
 const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 40,
+  max: 20,
   message: { error: 'Too many design uploads. Please try again later.' },
 });
 
-const designUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, customUploadDir),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || '.png';
-      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
-    },
-  }),
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (
-      ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'].includes(
-        file.mimetype
-      )
-    ) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only PNG, JPEG, WebP, or SVG files are allowed'));
-    }
-  },
+// Per-customer daily cap on design uploads.
+const dailyUploadCap = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `customer:${req.customer?.sub ?? req.ip}`,
+  message: { error: 'Daily design upload limit reached. Please try again tomorrow.' },
 });
+
+const designUpload = imageUpload(10 * 1024 * 1024);
 
 const customRequestSchema = z.object({
   templateId: z.string().min(1),
@@ -89,15 +77,26 @@ customWearRouter.get('/custom-wear/templates', async (_req, res, next) => {
 customWearRouter.post(
   '/custom-wear/upload',
   uploadLimiter,
+  requireCustomerAuth,
+  dailyUploadCap,
   designUpload.single('file'),
-  (req, res) => {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No design file provided' });
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No design file provided' });
+      }
+      const filename = await storeImageAsWebp({
+        buffer: req.file.buffer,
+        allowed: ['jpeg', 'png', 'webp'],
+        dir: customUploadDir,
+        quality: 95,
+      });
+      res.status(201).json({
+        url: `${getApiPublicUrl()}/uploads/custom-designs/${filename}`,
+      });
+    } catch (err) {
+      next(err);
     }
-    const baseUrl = process.env.API_PUBLIC_URL || 'http://localhost:4000';
-    res.status(201).json({
-      url: `${baseUrl}/uploads/custom-designs/${req.file.filename}`,
-    });
   }
 );
 

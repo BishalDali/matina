@@ -1,8 +1,6 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
-import fs from 'fs';
 import path from 'path';
-import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import {
   checkoutSchema,
@@ -14,6 +12,8 @@ import {
 import { prisma } from '../lib/prisma';
 import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
+import { getApiPublicUrl } from '../lib/env';
+import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
 import {
   calculateDeliveryFee,
   resolveProductPrice,
@@ -28,40 +28,30 @@ const trackLimiter = rateLimit({
   message: { error: 'Too many tracking attempts. Please try again later.' },
 });
 
-const proofUploadDir = path.resolve(
-  process.cwd(),
-  process.env.UPLOAD_DIR || 'uploads',
-  'payment-proofs'
-);
-fs.mkdirSync(proofUploadDir, { recursive: true });
-
-const proofUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, proofUploadDir),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || '.png';
-      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
-    },
-  }),
-  limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Only image files are allowed for payment proof'));
-  },
-});
+const proofUploadDir = path.join(PUBLIC_UPLOAD_DIR, 'payment-proofs');
+const proofUpload = imageUpload(5 * 1024 * 1024);
 
 cartCheckoutRouter.post(
   '/checkout/upload-proof',
   requireCustomerAuth,
   proofUpload.single('file'),
-  (req, res) => {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No payment screenshot provided' });
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No payment screenshot provided' });
+      }
+      const filename = await storeImageAsWebp({
+        buffer: req.file.buffer,
+        allowed: ['jpeg', 'png', 'webp'],
+        dir: proofUploadDir,
+        maxWidth: 2000,
+      });
+      res.status(201).json({
+        url: `${getApiPublicUrl()}/uploads/payment-proofs/${filename}`,
+      });
+    } catch (err) {
+      next(err);
     }
-    const baseUrl = process.env.API_PUBLIC_URL || 'http://localhost:4000';
-    res.status(201).json({
-      url: `${baseUrl}/uploads/payment-proofs/${req.file.filename}`,
-    });
   }
 );
 

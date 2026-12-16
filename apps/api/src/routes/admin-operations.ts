@@ -1,9 +1,5 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import multer from 'multer';
-import sharp from 'sharp';
 import { z } from 'zod';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
@@ -18,28 +14,13 @@ import {
   PATHAO_PRESETS,
   savePathaoConfig,
 } from '../lib/pathao';
+import { getApiPublicUrl } from '../lib/env';
+import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
 
 export const adminOperationsRouter = Router();
 adminOperationsRouter.use(requireAdminAuth);
 
-const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (
-      ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'].includes(
-        file.mimetype
-      )
-    ) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only JPEG, PNG, WebP, and SVG images are allowed'));
-    }
-  },
-});
+const upload = imageUpload(15 * 1024 * 1024);
 
 adminOperationsRouter.post(
   '/uploads',
@@ -57,25 +38,14 @@ adminOperationsRouter.post(
       if (!req.file) {
         return res.status(400).json({ error: 'No image file provided' });
       }
-      const baseUrl = process.env.API_PUBLIC_URL || 'http://localhost:4000';
-
-      if (req.file.mimetype === 'image/svg+xml') {
-        const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.svg`;
-        const outPath = path.join(uploadDir, filename);
-        fs.writeFileSync(outPath, req.file.buffer);
-        return res.status(201).json({ url: `${baseUrl}/uploads/${filename}` });
-      }
-
-      const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-      const outPath = path.join(uploadDir, filename);
-
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize({ width: 1600, withoutEnlargement: true })
-        .webp({ quality: 85 })
-        .toFile(outPath);
-
-      res.status(201).json({ url: `${baseUrl}/uploads/${filename}` });
+      // SVG is rasterised to WebP rather than stored, so no script can ever be served.
+      const filename = await storeImageAsWebp({
+        buffer: req.file.buffer,
+        allowed: ['jpeg', 'png', 'webp', 'svg'],
+        dir: PUBLIC_UPLOAD_DIR,
+        maxWidth: 1600,
+      });
+      res.status(201).json({ url: `${getApiPublicUrl()}/uploads/${filename}` });
     } catch (err) {
       next(err);
     }
