@@ -288,18 +288,29 @@ adminOperationsRouter.post(
           100000 + Math.random() * 900000
         )}`;
 
-        const customer = await tx.customer.upsert({
+        // SECURITY (F-01): never overwrite an existing customer's details from an
+        // admin-entered phone, and never attach the order to a registered account
+        // (phone ownership is not verified). A new password-less contact record is
+        // created for walk-in/social buyers; if someone later registers with that
+        // phone, registration detaches these orders before issuing a session.
+        const existingCustomer = await tx.customer.findUnique({
           where: { phone: input.phone },
-          update: {
-            fullName: input.customerName,
-            ...(input.email ? { email: input.email } : {}),
-          },
-          create: {
-            fullName: input.customerName,
-            phone: input.phone,
-            email: input.email || null,
-          },
+          select: { id: true, passwordHash: true },
         });
+        const linkedCustomerId = existingCustomer
+          ? existingCustomer.passwordHash
+            ? null
+            : existingCustomer.id
+          : (
+              await tx.customer.create({
+                data: {
+                  fullName: input.customerName,
+                  phone: input.phone,
+                  email: input.email || null,
+                },
+                select: { id: true },
+              })
+            ).id;
 
         const initialStatus =
           input.paymentMethod === 'FONEPAY' && input.paymentStatus !== 'paid'
@@ -309,7 +320,7 @@ adminOperationsRouter.post(
         const order = await tx.order.create({
           data: {
             orderNumber,
-            customerId: customer.id,
+            customerId: linkedCustomerId,
             customerName: input.customerName,
             phone: input.phone,
             email: input.email || null,

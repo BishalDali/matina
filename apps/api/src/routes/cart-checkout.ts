@@ -530,24 +530,12 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
         100000 + Math.random() * 900000
       )}`;
 
-      // Upsert customer record by phone
-      const customer = await tx.customer.upsert({
-        where: { phone: input.phone },
-        update: {
-          fullName: input.customerName,
-          ...(input.email ? { email: input.email } : {}),
-        },
-        create: {
-          fullName: input.customerName,
-          phone: input.phone,
-          email: input.email || null,
-        },
-      });
-
+      // SECURITY (F-01): the order always belongs to the signed-in customer. The typed
+      // name/phone/email are stored on the order only and never update a Customer row.
       const order = await tx.order.create({
         data: {
           orderNumber,
-          customerId: authCustomerId || customer.id,
+          customerId: authCustomerId,
           customerName: input.customerName,
           phone: input.phone,
           email: input.email || null,
