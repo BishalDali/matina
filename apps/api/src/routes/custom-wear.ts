@@ -6,7 +6,7 @@ import { nepalPhoneSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
 import { requireCustomerAuth } from '../middleware/customerAuth';
-import { getApiPublicUrl } from '../lib/env';
+import { getApiPublicUrl, isOwnUploadUrl } from '../lib/env';
 import {
   imageUpload,
   PUBLIC_UPLOAD_DIR,
@@ -40,7 +40,15 @@ const customRequestSchema = z.object({
   size: z.string().trim().min(1).max(20),
   quantity: z.number().int().min(1).max(100).default(1),
   placement: z.enum(['front', 'back']).default('front'),
-  designImageUrl: z.string().trim().optional().nullable(),
+  designImageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === '' || isOwnUploadUrl(v, 'custom-designs'), {
+      message: 'Design image must be uploaded through the design uploader.',
+    })
+    .optional()
+    .nullable(),
   customText: z.string().trim().max(120).optional().nullable(),
   designConfig: z
     .object({

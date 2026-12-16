@@ -12,7 +12,7 @@ import {
 import { prisma } from '../lib/prisma';
 import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
-import { getApiPublicUrl } from '../lib/env';
+import { getApiPublicUrl, isOwnUploadUrl } from '../lib/env';
 import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
 import {
   calculateDeliveryFee,
@@ -336,6 +336,11 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
     const input = checkoutSchema.parse(req.body);
     const authCustomerId = req.customer!.sub;
 
+    const paymentProofUrl = input.paymentProofUrl?.trim() || null;
+    if (paymentProofUrl && !isOwnUploadUrl(paymentProofUrl, 'payment-proofs')) {
+      return res.status(400).json({ error: 'Invalid payment proof. Please upload the screenshot again.' });
+    }
+
     // Idempotency check to prevent duplicate order on repeated clicks
     const existingOrder = await prisma.order.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
@@ -548,7 +553,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, async (req, res, next) =
           totalNpr,
           paymentMethod: input.paymentMethod,
           paymentStatus: 'pending',
-          paymentProofUrl: input.paymentProofUrl?.trim() || null,
+          paymentProofUrl,
           status: input.paymentMethod === 'FONEPAY' ? 'pending_payment' : 'confirmed',
           idempotencyKey: input.idempotencyKey,
           items: { create: orderItemsData },

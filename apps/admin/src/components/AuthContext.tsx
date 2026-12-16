@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    localStorage.removeItem('matina_admin_token');
     adminFetch<{ user: AdminUser }>('/admin/auth/me')
       .then((res) => setUser(res.user))
       .catch(() => setUser(null))
@@ -37,17 +38,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    const res = await adminFetch<{ token: string; user: AdminUser }>('/admin/auth/login', {
+    const res = await adminFetch<{ user: AdminUser }>('/admin/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    localStorage.setItem('matina_admin_token', res.token);
+    // Remove tokens stored by older versions of the dashboard.
+    localStorage.removeItem('matina_admin_token');
     setUser(res.user);
   };
 
   const logout = async () => {
     await adminFetch('/admin/auth/logout', { method: 'POST' }).catch(() => {});
-    localStorage.removeItem('matina_admin_token');
     setUser(null);
   };
 

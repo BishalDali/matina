@@ -38,3 +38,32 @@ export const CUSTOMER_JWT_AUDIENCE = 'matina-storefront';
 export function getApiPublicUrl(): string {
   return (process.env.API_PUBLIC_URL || 'http://localhost:4000').replace(/\/+$/, '');
 }
+
+/**
+ * True only for URLs that point at a file this API stored under /uploads/<subdir>/ (audit F-05).
+ * Rejects javascript:, data:, other hosts and path tricks.
+ */
+export function isOwnUploadUrl(value: string, subdir: string): boolean {
+  try {
+    const url = new URL(value);
+    const api = new URL(getApiPublicUrl());
+    return (
+      url.origin === api.origin &&
+      url.pathname.startsWith(`/uploads/${subdir}/`) &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Browser origins allowed to call the admin API with the admin cookie. */
+export function getAdminOrigins(): string[] {
+  return (process.env.ADMIN_ORIGINS || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}

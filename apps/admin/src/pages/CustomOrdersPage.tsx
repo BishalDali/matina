@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { formatNPR } from '@matina/shared';
 import { adminFetch } from '../lib/api';
+import { safeUrl } from '../lib/safeUrl';
 
 interface CustomOrderRow {
   id: string;
@@ -136,8 +137,8 @@ export function CustomOrdersPage() {
                   </div>
                 </td>
                 <td className="p-3">
-                  {r.designImageUrl ? (
-                    <img src={r.designImageUrl} alt="Design" className="h-10 w-10 object-contain bg-stone" />
+                  {safeUrl(r.designImageUrl) ? (
+                    <img src={safeUrl(r.designImageUrl) ?? undefined} alt="Design" className="h-10 w-10 object-contain bg-stone" />
                   ) : (
                     <span className="text-xs text-gray-500">{r.customText || 'Text only'}</span>
                   )}
@@ -183,9 +184,9 @@ export function CustomOrdersPage() {
                   className="mx-auto flex h-64 w-56 flex-col items-center justify-center border p-4 shadow-inner"
                   style={{ backgroundColor: selected.colourHex }}
                 >
-                  {selected.designImageUrl && (
+                  {safeUrl(selected.designImageUrl) && (
                     <img
-                      src={selected.designImageUrl}
+                      src={safeUrl(selected.designImageUrl) ?? undefined}
                       alt="Customer artwork"
                       className="max-h-36 max-w-36 object-contain"
                       style={{
@@ -202,9 +203,9 @@ export function CustomOrdersPage() {
                     </p>
                   )}
                 </div>
-                {selected.designImageUrl && (
+                {safeUrl(selected.designImageUrl) && (
                   <a
-                    href={selected.designImageUrl}
+                    href={safeUrl(selected.designImageUrl) ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-3 inline-block bg-charcoal px-4 py-1.5 text-xs font-semibold uppercase text-ivory"

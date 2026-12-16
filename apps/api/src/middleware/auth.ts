@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { AdminRole, hasPermission } from '@matina/shared';
-import { ADMIN_JWT_AUDIENCE, getAdminJwtSecret, JWT_ISSUER } from '../lib/env';
+import { ADMIN_JWT_AUDIENCE, getAdminJwtSecret, getAdminOrigins, JWT_ISSUER } from '../lib/env';
 
 export interface AdminJwtPayload {
   sub: string;
@@ -18,6 +18,37 @@ declare global {
   }
 }
 
+export const ADMIN_COOKIE_NAME = 'matina_admin_token';
+
+export function adminCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'strict' as const,
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    ...(process.env.ADMIN_COOKIE_DOMAIN ? { domain: process.env.ADMIN_COOKIE_DOMAIN } : {}),
+  };
+}
+
+/**
+ * CSRF protection for cookie-authenticated admin routes (audit F-05):
+ * - a browser Origin header, when present, must be an admin origin (blocks the storefront
+ *   or any other allowed CORS origin from using an admin's cookie);
+ * - state-changing requests must carry the X-Matina-Admin header, which a plain HTML form
+ *   cannot set and which forces a CORS preflight for other sites.
+ */
+export function adminCsrfGuard(req: Request, res: Response, next: NextFunction) {
+  const origin = req.headers.origin;
+  if (origin && !getAdminOrigins().includes(origin.replace(/\/+$/, ''))) {
+    return res.status(403).json({ error: 'Request origin not allowed' });
+  }
+  const safeMethod = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+  if (!safeMethod && req.headers['x-matina-admin'] !== '1') {
+    return res.status(403).json({ error: 'Missing CSRF header' });
+  }
+  return next();
+}
+
 export function signAdminToken(payload: AdminJwtPayload): string {
   return jwt.sign({ ...payload, type: 'admin' }, getAdminJwtSecret(), {
     expiresIn: '7d',
@@ -27,11 +58,8 @@ export function signAdminToken(payload: AdminJwtPayload): string {
 }
 
 export function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const token =
-    req.cookies?.matina_admin_token ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.slice(7)
-      : undefined);
+  // Cookie only: admin tokens are never exposed to JavaScript (audit F-05).
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
 
   if (!token) {
     return res.status(401).json({ error: 'Authentication required' });

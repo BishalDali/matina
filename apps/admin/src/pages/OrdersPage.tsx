@@ -7,6 +7,7 @@ import {
 } from '@matina/shared';
 import { adminFetch } from '../lib/api';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { safeUrl } from '../lib/safeUrl';
 
 interface OrderSummary {
   id: string;
@@ -543,14 +544,14 @@ export function OrdersPage() {
                   )}
                 </div>
               )}
-              {selected.paymentProofUrl && (
+              {safeUrl(selected.paymentProofUrl) && (
                 <div className="mt-3 border border-emerald-200 bg-emerald-50/40 p-3">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase text-emerald-900">
                       Fonepay QR Payment Screenshot
                     </span>
                     <a
-                      href={selected.paymentProofUrl}
+                      href={safeUrl(selected.paymentProofUrl) ?? undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs font-semibold text-terracotta underline"
@@ -559,7 +560,7 @@ export function OrdersPage() {
                     </a>
                   </div>
                   <img
-                    src={selected.paymentProofUrl}
+                    src={safeUrl(selected.paymentProofUrl) ?? undefined}
                     alt="Customer payment proof"
                     className="max-h-56 w-auto border bg-white object-contain"
                   />

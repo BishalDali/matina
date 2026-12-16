@@ -4,6 +4,8 @@ import rateLimit from 'express-rate-limit';
 import { adminLoginSchema, adminUserCreateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import {
+  ADMIN_COOKIE_NAME,
+  adminCookieOptions,
   requireAdminAuth,
   requirePermission,
   signAdminToken,
@@ -43,15 +45,13 @@ adminAuthRouter.post('/auth/login', loginLimiter, async (req, res, next) => {
       role: user.role,
     });
 
-    res.cookie('matina_admin_token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+    res.cookie(ADMIN_COOKIE_NAME, token, {
+      ...adminCookieOptions(),
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
+    // The token is only ever sent as an httpOnly cookie, never in the body (audit F-05).
     res.json({
-      token,
       user: {
         id: user.id,
         name: user.name,
@@ -65,7 +65,7 @@ adminAuthRouter.post('/auth/login', loginLimiter, async (req, res, next) => {
 });
 
 adminAuthRouter.post('/auth/logout', (_req, res) => {
-  res.clearCookie('matina_admin_token');
+  res.clearCookie(ADMIN_COOKIE_NAME, adminCookieOptions());
   res.json({ ok: true });
 });
 

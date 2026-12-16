@@ -16,6 +16,7 @@ import { customWearRouter } from './routes/custom-wear';
 import { customerAuthRouter } from './routes/customer-auth';
 import { fonepayRouter } from './routes/fonepay';
 import { errorHandler } from './middleware/error';
+import { adminCsrfGuard } from './middleware/auth';
 import { assertRequiredSecrets } from './lib/env';
 import { handleUploadErrors, publicUploadsStatic } from './lib/uploads';
 
@@ -54,6 +55,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'matina-api' });
 });
 
+app.use('/api/v1/admin', adminCsrfGuard);
 app.use('/api/v1/storefront', storefrontRouter);
 app.use('/api/v1', customerAuthRouter);
 app.use('/api/v1', cartCheckoutRouter);

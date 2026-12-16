@@ -5,7 +5,6 @@ export async function adminFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = localStorage.getItem('matina_admin_token');
   const isFormData = options.body instanceof FormData;
 
   const res = await fetch(`${API_URL}${path}`, {
@@ -13,14 +12,11 @@ export async function adminFetch<T>(
     credentials: 'include',
     headers: {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // CSRF header required by the API for admin requests; auth is the httpOnly cookie.
+      'X-Matina-Admin': '1',
       ...(options.headers || {}),
     },
   });
-
-  if (res.status === 401) {
-    localStorage.removeItem('matina_admin_token');
-  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
