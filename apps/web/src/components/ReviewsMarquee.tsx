@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export interface CustomerReviewItem {
   id: string;
@@ -75,6 +75,20 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
   const track = [...items, ...items];
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [previewReview, setPreviewReview] = useState<CustomerReviewItem | null>(null);
+  // Pause the marquee while it is off screen: the masked, endlessly scrolling track costs a
+  // steady share of a CPU core to composite even when nobody can see it.
+  const sectionRef = useRef<HTMLElement>(null);
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (entry) setOnScreen(entry.isIntersecting);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!previewReview) return;
@@ -86,7 +100,7 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
   }, [previewReview]);
 
   return (
-    <section className="relative overflow-hidden border-t border-cream bg-charcoal py-14 text-ivory select-none">
+    <section ref={sectionRef} className="relative overflow-hidden border-t border-cream bg-charcoal py-14 text-ivory select-none">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-terracotta">
@@ -103,7 +117,7 @@ export function ReviewsMarquee({ reviews }: { reviews?: CustomerReviewItem[] }) 
           className="flex w-max gap-5 px-4 motion-reduce:animate-none"
           style={{
             animation: `matina-marquee ${Math.max(28, items.length * 7)}s linear infinite`,
-            animationPlayState: activeKey || previewReview ? 'paused' : 'running',
+            animationPlayState: activeKey || previewReview || !onScreen ? 'paused' : 'running',
           }}
         >
           {track.map((review, idx) => {
