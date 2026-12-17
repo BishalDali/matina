@@ -252,7 +252,7 @@ export function orderConfirmationEmail(order: OrderEmailData, brand: Brand) {
   const itemsHtml = order.items
     .map((item, i) => {
       const thumb = item.imageUrl
-        ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" width="88" height="110" style="display:block;width:88px;height:110px;object-fit:cover;border:0;background-color:${C.otpBg};">`
+        ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" width="88" height="110" style="display:block;width:88px;height:110px;object-fit:contain;border:0;background-color:transparent;">`
         : `<div style="width:88px;height:110px;background-color:${C.otpBg};"></div>`;
       const border = i === 0 ? '' : `border-top:1px solid ${C.line};`;
       const details = [item.size && `Size ${item.size}`, item.colour].filter(Boolean).map(escapeHtml).join(' &nbsp;/&nbsp; ');

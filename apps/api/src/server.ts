@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
 
 dotenv.config();
@@ -7,6 +8,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import sharp from 'sharp';
 import { storefrontRouter } from './routes/storefront';
 import { cartCheckoutRouter } from './routes/cart-checkout';
 import { adminAuthRouter } from './routes/admin-auth';
@@ -21,7 +23,7 @@ import { adminCsrfGuard } from './middleware/auth';
 import { assertRequiredSecrets } from './lib/env';
 import { assertMailConfigured } from './lib/mailer';
 import { startPendingPaymentExpiryJob } from './lib/order-expiry';
-import { handleUploadErrors, publicUploadsStatic } from './lib/uploads';
+import { handleUploadErrors, PUBLIC_UPLOAD_DIR, publicUploadsStatic } from './lib/uploads';
 
 // Refuse to start with missing or weak secrets rather than falling back to a known value.
 assertRequiredSecrets();
@@ -56,6 +58,40 @@ app.use(cookieParser());
 
 // Static uploaded images
 app.use('/uploads', publicUploadsStatic());
+
+// Serve transparent PNG versions of WebP uploads for email clients (Gmail proxy strips WebP alpha)
+app.get('/email-assets/:filename', async (req, res) => {
+  const filename = req.params.filename;
+  if (!/^[a-zA-Z0-9._-]+\.png$/i.test(filename)) {
+    return res.status(400).end();
+  }
+  const webpName = filename.replace(/\.png$/i, '.webp');
+  const candidateWebp = path.resolve(PUBLIC_UPLOAD_DIR, webpName);
+  const candidatePng = path.resolve(PUBLIC_UPLOAD_DIR, filename);
+  const rootWithSep = PUBLIC_UPLOAD_DIR.endsWith(path.sep)
+    ? PUBLIC_UPLOAD_DIR
+    : `${PUBLIC_UPLOAD_DIR}${path.sep}`;
+  if (!candidateWebp.startsWith(rootWithSep) || !candidatePng.startsWith(rootWithSep)) {
+    return res.status(403).end();
+  }
+  const srcPath = fs.existsSync(candidateWebp)
+    ? candidateWebp
+    : fs.existsSync(candidatePng)
+    ? candidatePng
+    : null;
+  if (!srcPath) {
+    return res.status(404).end();
+  }
+  try {
+    const pngBuffer = await sharp(srcPath).png().toBuffer();
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.send(pngBuffer);
+  } catch {
+    return res.status(500).end();
+  }
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'matina-api' });

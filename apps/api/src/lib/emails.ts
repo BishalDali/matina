@@ -24,6 +24,11 @@ function emailImageUrl(raw: unknown): string | null {
     return null;
   }
   if (/\.svg$/i.test(url.pathname)) return null;
+  const apiOrigin = new URL(getApiPublicUrl()).origin;
+  const webpMatch = url.pathname.match(/^\/uploads\/([a-zA-Z0-9._-]+)\.webp$/i);
+  if (url.origin === apiOrigin && webpMatch) {
+    return `${getApiPublicUrl()}/email-assets/${webpMatch[1]}.png`;
+  }
   return url.toString();
 }
 
