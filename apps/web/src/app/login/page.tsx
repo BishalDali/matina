@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCustomerAuth } from '@/components/CustomerAuthContext';
+import { PendingVerification, useCustomerAuth } from '@/components/CustomerAuthContext';
+import { EmailCodeStep } from '@/components/EmailCodeStep';
 
 function LoginForm() {
   const router = useRouter();
@@ -15,14 +16,16 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<PendingVerification | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await login(identifier, password);
-      router.push(nextUrl);
+      const verification = await login(identifier, password);
+      if (verification) setPending(verification);
+      else router.push(nextUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
@@ -33,6 +36,17 @@ function LoginForm() {
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <div className="border border-cream bg-ivory p-8 shadow-sm">
+        {pending ? (
+          <EmailCodeStep
+            pending={pending}
+            onVerified={() => router.push(nextUrl)}
+            onRestart={() => {
+              setPending(null);
+              setPassword('');
+            }}
+          />
+        ) : (
+        <>
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">
           Matina Account
         </p>
@@ -55,9 +69,17 @@ function LoginForm() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider">
-              Password
-            </label>
+            <div className="flex items-baseline justify-between">
+              <label className="block text-xs font-semibold uppercase tracking-wider">
+                Password
+              </label>
+              <Link
+                href={`/forgot-password?next=${encodeURIComponent(nextUrl)}`}
+                className="text-xs text-terracotta hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               required
@@ -91,6 +113,8 @@ function LoginForm() {
             Create an account
           </Link>
         </p>
+        </>
+        )}
       </div>
     </div>
   );

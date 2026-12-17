@@ -407,6 +407,12 @@ model Customer {
   phone              String   @unique
   email              String?
   passwordHash       String?  @map("password_hash")
+  // Accounts registered after email verification was introduced must verify their email
+  // before they can sign in. Older accounts keep working without it.
+  emailVerificationRequired Boolean   @default(false) @map("email_verification_required")
+  emailVerifiedAt           DateTime? @map("email_verified_at")
+  // Bumped on password reset so every existing session token stops working.
+  tokenVersion              Int       @default(0) @map("token_version")
   savedAddressesJson Json     @default("[]") @map("saved_addresses_json")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
@@ -414,8 +420,28 @@ model Customer {
   orders   Order[]
   carts    Cart[]
   wishlist WishlistItem[]
+  emailOtps EmailOtp[]
 
   @@map("customers")
+}
+
+/// One-time codes sent by email for verification and password reset. Only a keyed hash
+/// of the code is stored; each code expires, allows a few attempts and is used once.
+model EmailOtp {
+  id         String    @id @default(cuid())
+  customerId String    @map("customer_id")
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  email      String
+  purpose    String // verify_email | reset_password
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([customerId, purpose, createdAt])
+  @@index([email, purpose, createdAt])
+  @@map("email_otps")
 }
 
 model Cart {

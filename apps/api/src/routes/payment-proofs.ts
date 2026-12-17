@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma';
 import { getApiPublicUrl } from '../lib/env';
 import { PRIVATE_UPLOAD_DIR } from '../lib/uploads';
 import { getAdminFromRequest } from '../middleware/auth';
-import { getCustomerFromRequest } from '../middleware/customerAuth';
+import { getActiveCustomerFromRequest } from '../middleware/customerAuth';
 
 /**
  * Payment proofs (bank/QR screenshots) are stored outside the public uploads folder and
@@ -38,7 +38,7 @@ paymentProofsRouter.get('/payment-proofs/:file', async (req, res, next) => {
     if (admin && hasPermission(admin.role, 'orders:read')) {
       allowed = true;
     } else {
-      const customer = getCustomerFromRequest(req);
+      const customer = await getActiveCustomerFromRequest(req);
       if (customer) {
         allowed =
           match[1] === customer.sub ||

@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCustomerAuth } from '@/components/CustomerAuthContext';
+import { PendingVerification, useCustomerAuth } from '@/components/CustomerAuthContext';
+import { EmailCodeStep } from '@/components/EmailCodeStep';
 
 function RegisterForm() {
   const router = useRouter();
@@ -17,14 +18,16 @@ function RegisterForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<PendingVerification | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await register({ fullName, phone, email, password });
-      router.push(nextUrl);
+      const verification = await register({ fullName, phone, email, password });
+      if (verification) setPending(verification);
+      else router.push(nextUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
@@ -35,12 +38,21 @@ function RegisterForm() {
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <div className="border border-cream bg-ivory p-8 shadow-sm">
+        {pending ? (
+          <EmailCodeStep
+            pending={pending}
+            onVerified={() => router.push(nextUrl)}
+            onRestart={() => router.push(`/login?next=${encodeURIComponent(nextUrl)}`)}
+          />
+        ) : (
+        <>
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-terracotta">
           Join Matina
         </p>
         <h1 className="mt-1 font-serif text-3xl font-medium text-charcoal">Create Account</h1>
         <p className="mt-2 text-xs text-charcoal/70">
-          Create your account to place orders with Cash on Delivery or Checkout by Fonepay.
+          Create your account to place orders with Cash on Delivery or Checkout by Fonepay. We&apos;ll
+          email you a code to confirm your address.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -65,9 +77,11 @@ function RegisterForm() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider">Email (Optional)</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider">Email *</label>
             <input
               type="email"
+              required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -79,10 +93,11 @@ function RegisterForm() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               className="mt-1.5 w-full border border-cream bg-ivory px-3.5 py-2.5 text-sm"
             />
           </div>
@@ -111,6 +126,8 @@ function RegisterForm() {
             Sign in
           </Link>
         </p>
+        </>
+        )}
       </div>
     </div>
   );

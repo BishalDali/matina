@@ -39,11 +39,41 @@ export const checkoutSchema = z
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(100, 'Password must be at most 100 characters');
+
 export const customerRegisterSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required').max(120),
   phone: nepalPhoneSchema,
-  email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
-  password: z.string().min(6, 'Password must be at least 6 characters').max(100),
+  email: z.string().trim().toLowerCase().min(1, 'Email is required').email('Please enter a valid email address').max(254),
+  password: passwordSchema,
+});
+
+export const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Enter the 6-digit code from the email');
+
+/** Finishes registration (or a sign-in that needs verification) with the emailed code. */
+export const verifyEmailSchema = z.object({
+  pendingToken: z.string().min(10).max(2000),
+  code: otpCodeSchema,
+});
+
+export const resendVerificationSchema = z.object({
+  pendingToken: z.string().min(10).max(2000),
+});
+
+export const forgotPasswordSchema = z.object({
+  identifier: z.string().trim().min(3, 'Enter your email or mobile number').max(254),
+});
+
+export const resetPasswordSchema = z.object({
+  identifier: z.string().trim().min(3, 'Enter your email or mobile number').max(254),
+  code: otpCodeSchema,
+  password: passwordSchema,
 });
 
 export const customerLoginSchema = z.object({
