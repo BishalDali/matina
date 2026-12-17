@@ -51,16 +51,29 @@ function shell(opts: { title: string; preheader: string; brand: Brand; body: str
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="x-apple-disable-message-reformatting">
-<meta name="color-scheme" content="light">
-<meta name="supported-color-schemes" content="light">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
 <title>${escapeHtml(title)}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  body { margin:0; padding:0; width:100% !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+  :root, html, body { color-scheme: light only; supported-color-schemes: light only; }
+  body { margin:0; padding:0; width:100% !important; background-color:${C.page} !important; color:${C.text} !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
   table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
   img { -ms-interpolation-mode:bicubic; }
   a { color:${C.text}; }
+  @media (prefers-color-scheme: dark) {
+    html, body, .email-page { background-color:${C.page} !important; background-image:linear-gradient(${C.page},${C.page}) !important; color:${C.text} !important; }
+    .email-card { background-color:${C.card} !important; background-image:linear-gradient(${C.card},${C.card}) !important; color:${C.text} !important; }
+    .email-otp { background-color:${C.otpBg} !important; background-image:linear-gradient(${C.otpBg},${C.otpBg}) !important; color:${C.text} !important; }
+    .email-btn { background-color:#171717 !important; background-image:linear-gradient(#171717,#171717) !important; color:#FFFFFF !important; }
+    .email-text, h1, p, span, strong, td, a { color:inherit; }
+  }
+  [data-ogsb] .email-page { background-color:${C.page} !important; }
+  [data-ogsb] .email-card { background-color:${C.card} !important; }
+  [data-ogsb] .email-otp { background-color:${C.otpBg} !important; }
+  [data-ogsb] .email-btn { background-color:#171717 !important; color:#FFFFFF !important; }
+  [data-ogsc] h1, [data-ogsc] p, [data-ogsc] strong, [data-ogsc] span { color:${C.text} !important; }
   @media only screen and (max-width:620px) {
     .container { width:100% !important; }
     .px { padding-left:24px !important; padding-right:24px !important; }
@@ -71,12 +84,12 @@ function shell(opts: { title: string; preheader: string; brand: Brand; body: str
   }
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:${C.page};">
+<body class="email-page" style="margin:0;padding:0;background-color:${C.page};background-image:linear-gradient(${C.page},${C.page});color:${C.text};">
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${C.page};">
+<table role="presentation" class="email-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${C.page};background-image:linear-gradient(${C.page},${C.page});">
 <tr><td align="center" style="padding:32px 12px;">
   <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-  <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background-color:${C.card};">
+  <table role="presentation" class="container email-card" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background-color:${C.card};background-image:linear-gradient(${C.card},${C.card});color:${C.text};">
     <tr><td class="px" align="center" style="padding:44px 48px 28px 48px;">
       <a href="${SITE}" style="text-decoration:none;">${logoBlock(brand, 44)}</a>
     </td></tr>
@@ -150,7 +163,7 @@ export function codeEmail(opts: {
     </td></tr>
     <tr><td class="px" align="center" style="padding:28px 48px 8px 48px;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
-        <tr><td align="center" style="background-color:${C.otpBg};border:1px solid ${C.line};padding:22px 36px;">
+        <tr><td align="center" class="email-otp" style="background-color:${C.otpBg};background-image:linear-gradient(${C.otpBg},${C.otpBg});border:1px solid ${C.line};padding:22px 36px;">
           <span class="otp" style="font-family:${FONT};font-size:34px;line-height:40px;font-weight:700;letter-spacing:10px;color:${C.text};mso-line-height-rule:exactly;">${escapeHtml(code)}</span>
         </td></tr>
       </table>
@@ -312,7 +325,7 @@ export function orderConfirmationEmail(order: OrderEmailData, brand: Brand) {
       </v:rect>
       <![endif]-->
       <!--[if !mso]><!-->
-      <a href="${escapeHtml(order.orderUrl)}" style="display:inline-block;background-color:#171717;color:#FFFFFF;font-family:${FONT};font-size:13px;line-height:48px;font-weight:600;letter-spacing:0.18em;text-decoration:none;padding:0 40px;">VIEW YOUR ORDER</a>
+      <a class="email-btn" href="${escapeHtml(order.orderUrl)}" style="display:inline-block;background-color:#171717;background-image:linear-gradient(#171717,#171717);color:#FFFFFF;font-family:${FONT};font-size:13px;line-height:48px;font-weight:600;letter-spacing:0.18em;text-decoration:none;padding:0 40px;">VIEW YOUR ORDER</a>
       <!--<![endif]-->
       <p style="margin:18px 0 0 0;font-family:${FONT};font-size:12px;line-height:19px;color:${C.muted};">Questions about your order? Reply to this email or write to <a href="mailto:${SUPPORT}" style="color:${C.text};">${SUPPORT}</a>.</p>
     </td></tr>`;
