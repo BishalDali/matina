@@ -10,6 +10,7 @@ import {
   OrderStatus,
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
+import { sendOrderConfirmation } from '../lib/emails';
 import { resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
 import { resolveDeliveryLocation } from '../lib/delivery-location';
@@ -644,6 +645,9 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
     });
 
     res.status(201).json(createdOrder);
+
+    // Cash on Delivery orders are confirmed now; Fonepay orders get their email once paid.
+    if (createdOrder.status === 'confirmed') void sendOrderConfirmation(createdOrder.id);
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { checkFonepayPaymentStatus, FonepayStatusResponse } from './fonepay';
+import { sendOrderConfirmation } from './emails';
 
 type Tx = Prisma.TransactionClient;
 
@@ -48,7 +49,7 @@ export async function settleFonepayIfPaid(order: {
 }
 
 async function markOrderPaid(orderId: string, prn: string, statusRes: FonepayStatusResponse) {
-  await prisma.$transaction(async (tx: Tx) => {
+  const confirmedNow = await prisma.$transaction(async (tx: Tx) => {
     const current = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
       select: { status: true },
@@ -66,7 +67,7 @@ async function markOrderPaid(orderId: string, prn: string, statusRes: FonepaySta
         ...(expired ? {} : { status: 'confirmed' as const }),
       },
     });
-    if (res.count === 0) return;
+    if (res.count === 0) return false;
     await tx.orderStatusHistory.create({
       data: {
         orderId,
@@ -76,5 +77,8 @@ async function markOrderPaid(orderId: string, prn: string, statusRes: FonepaySta
           : `Paid via Checkout by Fonepay (Trace ID: ${statusRes.fonepayTraceId ?? 'N/A'})`,
       },
     });
+    return !expired;
   });
+  // Exactly one caller flips the order to paid, so the confirmation is sent once.
+  if (confirmedNow) void sendOrderConfirmation(orderId);
 }

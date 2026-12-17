@@ -12,3 +12,4 @@ keys/
 *.pem
 *.log
 .DS_Store
+.dev-mail/

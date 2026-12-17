@@ -35,13 +35,22 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (!loading && !customer) {
-      router.replace('/login?next=/account');
+      // Keep ?order=… so a link from the confirmation email lands on that order after sign-in.
+      router.replace(`/login?next=${encodeURIComponent(`/account${window.location.search}`)}`);
     } else if (customer) {
       apiFetch<CustomerOrder[]>('/auth/orders')
         .then(setOrders)
         .catch(() => {});
     }
   }, [customer, loading, router]);
+
+  // Scroll to the order named in ?order= (from the "View your order" email button).
+  useEffect(() => {
+    if (orders.length === 0) return;
+    const wanted = new URLSearchParams(window.location.search).get('order');
+    if (!wanted) return;
+    document.getElementById(`order-${wanted}`)?.scrollIntoView({ block: 'start' });
+  }, [orders]);
 
   if (loading || !customer) {
     return <div className="py-20 text-center text-sm">Loading account...</div>;
@@ -88,7 +97,7 @@ export default function AccountPage() {
       ) : (
         <div className="mt-4 space-y-4">
           {orders.map((o) => (
-            <div key={o.id} className="border border-cream bg-ivory p-5">
+            <div key={o.id} id={`order-${o.orderNumber}`} className="scroll-mt-24 border border-cream bg-ivory p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cream pb-3">
                 <div>
                   <p className="font-serif text-xl font-semibold">{o.orderNumber}</p>

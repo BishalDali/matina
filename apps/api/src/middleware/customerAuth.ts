@@ -1,12 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { CUSTOMER_JWT_AUDIENCE, getCustomerJwtSecret, JWT_ISSUER } from '../lib/env';
+import { prisma } from '../lib/prisma';
 
 export interface CustomerJwtPayload {
   sub: string;
   phone: string;
   fullName: string;
   email: string | null;
+  /** Token version; a password reset bumps the stored version and ends older sessions. */
+  tv?: number;
   type: 'customer';
 }
 
@@ -46,15 +49,34 @@ export function getCustomerFromRequest(req: Request): CustomerJwtPayload | null 
   }
 }
 
-export function requireCustomerAuth(req: Request, res: Response, next: NextFunction) {
+/**
+ * Like getCustomerFromRequest, but also checks the account still exists and the token
+ * was issued after the last password reset.
+ */
+export async function getActiveCustomerFromRequest(req: Request): Promise<CustomerJwtPayload | null> {
+  const customer = getCustomerFromRequest(req);
+  if (!customer) return null;
+  const row = await prisma.customer.findUnique({
+    where: { id: customer.sub },
+    select: { tokenVersion: true },
+  });
+  if (!row || (customer.tv ?? 0) !== row.tokenVersion) return null;
+  return customer;
+}
+
+export async function requireCustomerAuth(req: Request, res: Response, next: NextFunction) {
   const hasToken = Boolean(req.cookies?.matina_customer_token || req.headers.authorization);
   if (!hasToken) {
     return res.status(401).json({ error: 'Please sign in to place an order.' });
   }
-  const customer = getCustomerFromRequest(req);
-  if (!customer) {
-    return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+  try {
+    const customer = await getActiveCustomerFromRequest(req);
+    if (!customer) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    }
+    req.customer = customer;
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  req.customer = customer;
-  return next();
 }
