@@ -11,7 +11,7 @@ import {
 } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { sendOrderConfirmation } from '../lib/emails';
-import { resolveVariantStock } from '../lib/blank-stock';
+import { resolveBlankStockForSelection, resolveVariantStock } from '../lib/blank-stock';
 import { requireCustomerAuth } from '../middleware/customerAuth';
 import { resolveDeliveryLocation } from '../lib/delivery-location';
 import { isApiUrlUnder } from '../lib/env';
@@ -112,45 +112,58 @@ async function buildCartResponse(sessionToken: string) {
   let itemCount = 0;
   let hasOfferItems = false;
 
-  const items = cart.items.map((item) => {
-    const v = item.variant;
-    const p = v.product;
-    const matchedType = item.productTypeId
-      ? p.productTypes.find((pt) => pt.productTypeId === item.productTypeId)
-      : undefined;
-    const pricing = resolveProductPrice(
-      matchedType ? matchedType.priceNpr : p.basePriceNpr,
-      v.priceOverrideNpr,
-      p.offers,
-      v.id
-    );
-    const availableQty = resolveVariantStock(v).availableQty;
-    const lineTotalNpr = pricing.effectivePriceNpr * item.quantity;
+  const items = await Promise.all(
+    cart.items.map(async (item) => {
+      const v = item.variant;
+      const p = v.product;
+      const matchedType = item.productTypeId
+        ? p.productTypes.find((pt) => pt.productTypeId === item.productTypeId)
+        : undefined;
+      const pricing = resolveProductPrice(
+        matchedType ? matchedType.priceNpr : p.basePriceNpr,
+        v.priceOverrideNpr,
+        p.offers,
+        v.id
+      );
+      const resolvedBlank = await resolveBlankStockForSelection(prisma, {
+        categoryId: p.categoryId,
+        productTypeId: item.productTypeId,
+        colourName: v.colourName,
+        size: v.size,
+        fallbackBlankStockId: v.blankStockId,
+      });
+      const availableQty = resolvedBlank
+        ? resolvedBlank.availableQty
+        : v.blankStockId
+        ? 0
+        : resolveVariantStock(v).availableQty;
+      const lineTotalNpr = pricing.effectivePriceNpr * item.quantity;
 
-    subtotalNpr += lineTotalNpr;
-    itemCount += item.quantity;
-    if (pricing.hasActiveOffer) hasOfferItems = true;
+      subtotalNpr += lineTotalNpr;
+      itemCount += item.quantity;
+      if (pricing.hasActiveOffer) hasOfferItems = true;
 
-    return {
-      id: item.id,
-      variantId: v.id,
-      productId: p.id,
-      productName: p.name,
-      productSlug: p.slug,
-      imageUrl: p.images[0]?.url ?? null,
-      colourName: v.colourName,
-      colourHex: v.colourHex,
-      size: v.size,
-      productTypeId: item.productTypeId ?? null,
-      productTypeName: item.productTypeName ?? null,
-      sku: v.sku,
-      quantity: item.quantity,
-      availableQty,
-      inStock: availableQty >= item.quantity,
-      ...pricing,
-      lineTotalNpr,
-    };
-  });
+      return {
+        id: item.id,
+        variantId: v.id,
+        productId: p.id,
+        productName: p.name,
+        productSlug: p.slug,
+        imageUrl: p.images[0]?.url ?? null,
+        colourName: v.colourName,
+        colourHex: v.colourHex,
+        size: v.size,
+        productTypeId: item.productTypeId ?? null,
+        productTypeName: item.productTypeName ?? null,
+        sku: v.sku,
+        quantity: item.quantity,
+        availableQty,
+        inStock: availableQty >= item.quantity,
+        ...pricing,
+        lineTotalNpr,
+      };
+    })
+  );
 
   return { sessionToken, items, subtotalNpr, itemCount, hasOfferItems };
 }
@@ -207,7 +220,18 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
       }
     }
 
-    const available = resolveVariantStock(variant).availableQty;
+    const resolvedBlank = await resolveBlankStockForSelection(prisma, {
+      categoryId: variant.product.categoryId,
+      productTypeId: resolvedTypeId,
+      colourName: variant.colourName,
+      size: variant.size,
+      fallbackBlankStockId: variant.blankStockId,
+    });
+    const available = resolvedBlank
+      ? resolvedBlank.availableQty
+      : variant.blankStockId
+      ? 0
+      : resolveVariantStock(variant).availableQty;
     const cart = await prisma.cart.upsert({
       where: { sessionToken: token },
       update: {},
@@ -219,12 +243,17 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
     });
 
     const targetQty = (existingItem?.quantity ?? 0) + quantity;
-    if (variant.blankStockId) {
+    if (resolvedBlank) {
       const siblingItems = await prisma.cartItem.findMany({
         where: {
           cartId: cart.id,
           variantId: { not: variantId },
-          variant: { blankStockId: variant.blankStockId },
+          variant: {
+            colourName: variant.colourName,
+            size: variant.size,
+            product: { categoryId: variant.product.categoryId },
+          },
+          ...(resolvedTypeId ? { productTypeId: resolvedTypeId } : {}),
         },
         select: { quantity: true },
       });
@@ -274,7 +303,16 @@ cartCheckoutRouter.patch('/cart/items/:id', async (req, res, next) => {
 
     const item = await prisma.cartItem.findUnique({
       where: { id: req.params.id },
-      include: { cart: true, variant: { include: { blankStock: true, inventory: true } } },
+      include: {
+        cart: true,
+        variant: {
+          include: {
+            blankStock: true,
+            inventory: true,
+            product: { select: { categoryId: true } },
+          },
+        },
+      },
     });
 
     if (!item || item.cart.sessionToken !== token) {
@@ -284,13 +322,29 @@ cartCheckoutRouter.patch('/cart/items/:id', async (req, res, next) => {
     if (quantity === 0) {
       await prisma.cartItem.delete({ where: { id: item.id } });
     } else {
-      const available = resolveVariantStock(item.variant).availableQty;
-      if (item.variant.blankStockId) {
+      const resolvedBlank = await resolveBlankStockForSelection(prisma, {
+        categoryId: item.variant.product.categoryId,
+        productTypeId: item.productTypeId,
+        colourName: item.variant.colourName,
+        size: item.variant.size,
+        fallbackBlankStockId: item.variant.blankStockId,
+      });
+      const available = resolvedBlank
+        ? resolvedBlank.availableQty
+        : item.variant.blankStockId
+        ? 0
+        : resolveVariantStock(item.variant).availableQty;
+      if (resolvedBlank) {
         const siblingItems = await prisma.cartItem.findMany({
           where: {
             cartId: item.cartId,
             variantId: { not: item.variantId },
-            variant: { blankStockId: item.variant.blankStockId },
+            variant: {
+              colourName: item.variant.colourName,
+              size: item.variant.size,
+              product: { categoryId: item.variant.product.categoryId },
+            },
+            ...(item.productTypeId ? { productTypeId: item.productTypeId } : {}),
           },
           select: { quantity: true },
         });
@@ -453,7 +507,9 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
         productNameSnapshot: string;
         colourSnapshot: string;
         sizeSnapshot: string;
+        productTypeId: string | null;
         productTypeName: string | null;
+        blankStockId: string | null;
         skuSnapshot: string;
         regularPriceSnapshot: number;
         unitPriceSnapshot: number;
@@ -482,21 +538,14 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
           },
         });
 
-        const blankStockId =
-          variant.blankStockId ??
-          (
-            await tx.blankStock.findUnique({
-              where: {
-                categoryId_colourName_size: {
-                  categoryId: variant.product.categoryId,
-                  colourName: variant.colourName,
-                  size: variant.size,
-                },
-              },
-              select: { id: true },
-            })
-          )?.id ??
-          null;
+        const resolvedBlank = await resolveBlankStockForSelection(tx, {
+          categoryId: variant.product.categoryId,
+          productTypeId: cartItem.productTypeId,
+          colourName: variant.colourName,
+          size: variant.size,
+          fallbackBlankStockId: variant.blankStockId,
+        });
+        const blankStockId = resolvedBlank?.id ?? null;
 
         if (blankStockId) {
           const lockedRows = await tx.$queryRaw<
@@ -519,6 +568,11 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
             quantity: cartItem.quantity,
             label: `${variant.product.name} (${variant.colourName}/${variant.size})`,
           });
+        } else if (variant.blankStockId) {
+          throw Object.assign(
+            new Error('Insufficient blank stock for one or more items in your cart. Please review your cart.'),
+            { status: 409 }
+          );
         } else {
           const lockedRows = await tx.$queryRaw<
             Array<{ variant_id: string; available_qty: number }>
@@ -565,7 +619,9 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
           productNameSnapshot: variant.product.name,
           colourSnapshot: variant.colourName,
           sizeSnapshot: variant.size,
+          productTypeId: cartItem.productTypeId || null,
           productTypeName: cartItem.productTypeName || null,
+          blankStockId,
           skuSnapshot: variant.sku,
           regularPriceSnapshot: pricing.regularPriceNpr,
           unitPriceSnapshot: pricing.effectivePriceNpr,

@@ -1,6 +1,92 @@
 import type { Prisma } from '@prisma/client';
 
-type TxClient = Prisma.TransactionClient;
+type DbClient = Prisma.TransactionClient | Omit<Prisma.TransactionClient, never>;
+
+/**
+ * Finds a BlankStock row matching category, optional productTypeId, colour, and size.
+ */
+export async function findBlankStockEntry(
+  db: any,
+  params: {
+    categoryId: string;
+    productTypeId?: string | null;
+    colourName: string;
+    size: string;
+  }
+) {
+  return db.blankStock.findFirst({
+    where: {
+      categoryId: params.categoryId,
+      productTypeId: params.productTypeId ?? null,
+      colourName: params.colourName,
+      size: params.size,
+    },
+  });
+}
+
+/**
+ * Resolves the active BlankStock row for an order or cart item, respecting productTypeId
+ * when that product type maintains its own blank pool in the category.
+ */
+export async function resolveBlankStockForSelection(
+  db: any,
+  params: {
+    categoryId: string;
+    productTypeId?: string | null;
+    colourName: string;
+    size: string;
+    fallbackBlankStockId?: string | null;
+  }
+): Promise<{ id: string; availableQty: number; lowStockThreshold: number; isActive: boolean } | null> {
+  if (params.productTypeId) {
+    const exact = await db.blankStock.findFirst({
+      where: {
+        categoryId: params.categoryId,
+        productTypeId: params.productTypeId,
+        colourName: params.colourName,
+        size: params.size,
+        isActive: true,
+      },
+      select: { id: true, availableQty: true, lowStockThreshold: true, isActive: true },
+    });
+    if (exact) return exact;
+
+    const hasTypePool = await db.blankStock.count({
+      where: {
+        categoryId: params.categoryId,
+        productTypeId: params.productTypeId,
+        isActive: true,
+      },
+    });
+    if (hasTypePool > 0) {
+      return null;
+    }
+  }
+
+  const untyped = await db.blankStock.findFirst({
+    where: {
+      categoryId: params.categoryId,
+      productTypeId: null,
+      colourName: params.colourName,
+      size: params.size,
+      isActive: true,
+    },
+    select: { id: true, availableQty: true, lowStockThreshold: true, isActive: true },
+  });
+  if (untyped) return untyped;
+
+  if (params.fallbackBlankStockId) {
+    const fallback = await db.blankStock.findFirst({
+      where: { id: params.fallbackBlankStockId, isActive: true },
+      select: { id: true, availableQty: true, lowStockThreshold: true, isActive: true },
+    });
+    if (fallback && (!params.productTypeId || fallback.id === params.fallbackBlankStockId)) {
+      return fallback;
+    }
+  }
+
+  return null;
+}
 
 /**
  * Generates a deterministic SKU from product prefix, colour name, and size.
@@ -43,10 +129,11 @@ export function resolveVariantStock(variant: {
  * Ensures all products in a category have a ProductVariant linked to the given BlankStock.
  */
 export async function syncCategoryVariantsForBlankStock(
-  tx: TxClient,
+  tx: Prisma.TransactionClient,
   blank: {
     id: string;
     categoryId: string;
+    productTypeId?: string | null;
     colourName: string;
     colourHex: string;
     size: string;
@@ -59,8 +146,7 @@ export async function syncCategoryVariantsForBlankStock(
   });
 
   for (const product of products) {
-    const sku = buildVariantSku(product.skuPrefix, blank.colourName, blank.size);
-    await tx.productVariant.upsert({
+    const existing = await tx.productVariant.findUnique({
       where: {
         productId_colourName_size: {
           productId: product.id,
@@ -68,21 +154,35 @@ export async function syncCategoryVariantsForBlankStock(
           size: blank.size,
         },
       },
-      create: {
-        productId: product.id,
-        blankStockId: blank.id,
-        colourName: blank.colourName,
-        colourHex: blank.colourHex,
-        size: blank.size,
-        sku,
-        isActive: blank.isActive,
-      },
-      update: {
-        blankStockId: blank.id,
-        colourHex: blank.colourHex,
-        isActive: blank.isActive,
-      },
+      select: { id: true, blankStockId: true },
     });
+
+    if (existing) {
+      await tx.productVariant.update({
+        where: { id: existing.id },
+        data: {
+          // Prefer untyped blank as default link, or set if none is linked yet
+          ...(!existing.blankStockId || !blank.productTypeId
+            ? { blankStockId: blank.id }
+            : {}),
+          colourHex: blank.colourHex,
+          ...(blank.isActive ? { isActive: true } : {}),
+        },
+      });
+    } else {
+      const sku = buildVariantSku(product.skuPrefix, blank.colourName, blank.size);
+      await tx.productVariant.create({
+        data: {
+          productId: product.id,
+          blankStockId: blank.id,
+          colourName: blank.colourName,
+          colourHex: blank.colourHex,
+          size: blank.size,
+          sku,
+          isActive: blank.isActive,
+        },
+      });
+    }
   }
 }
 
@@ -91,16 +191,24 @@ export async function syncCategoryVariantsForBlankStock(
  * in its category.
  */
 export async function syncProductVariantsFromBlankStock(
-  tx: TxClient,
+  tx: Prisma.TransactionClient,
   product: { id: string; categoryId: string; skuPrefix: string }
 ) {
   const blanks = await tx.blankStock.findMany({
     where: { categoryId: product.categoryId, isActive: true },
+    orderBy: [{ productTypeId: 'asc' }],
   });
 
-  const activeBlankIds = new Set(blanks.map((b) => b.id));
+  // Deduplicate by (colourName, size), preferring untyped blank (productTypeId === null) as default
+  const byCombo = new Map<string, (typeof blanks)[number]>();
+  for (const b of blanks) {
+    const key = `${b.colourName}::${b.size}`;
+    if (!byCombo.has(key) || b.productTypeId === null) {
+      byCombo.set(key, b);
+    }
+  }
 
-  for (const blank of blanks) {
+  for (const blank of byCombo.values()) {
     const sku = buildVariantSku(product.skuPrefix, blank.colourName, blank.size);
     await tx.productVariant.upsert({
       where: {
@@ -127,13 +235,13 @@ export async function syncProductVariantsFromBlankStock(
     });
   }
 
-  // Deactivate variants for this product whose blank stock no longer exists or is inactive
+  // Deactivate variants for this product whose (colourName, size) has no active blank stock
   const existingVariants = await tx.productVariant.findMany({
     where: { productId: product.id },
-    select: { id: true, blankStockId: true },
+    select: { id: true, colourName: true, size: true },
   });
   const staleIds = existingVariants
-    .filter((v) => !v.blankStockId || !activeBlankIds.has(v.blankStockId))
+    .filter((v) => !byCombo.has(`${v.colourName}::${v.size}`))
     .map((v) => v.id);
 
   if (staleIds.length > 0) {

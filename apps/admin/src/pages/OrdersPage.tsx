@@ -82,6 +82,7 @@ export function OrdersPage() {
       size: string;
       availableQty: number;
       category: { name: string };
+      productType?: { name: string } | null;
     }>
   >([]);
   const [newSource, setNewSource] = useState('instagram');
@@ -1340,7 +1341,7 @@ export function OrdersPage() {
                                 { value: '', label: 'No stock deduction' },
                                 ...blankStocks.map((b) => ({
                                   value: b.id,
-                                  label: `${b.category.name} — ${b.colourName}/${b.size} (${b.availableQty})`,
+                                  label: `${b.category.name}${b.productType ? ` (${b.productType.name})` : ''} — ${b.colourName}/${b.size} (${b.availableQty})`,
                                 })),
                               ]}
                               onChange={(val) =>

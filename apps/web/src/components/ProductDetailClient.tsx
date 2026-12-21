@@ -15,6 +15,10 @@ interface Variant {
   sku: string;
   availableQty: number;
   stockState: 'in_stock' | 'low_stock' | 'out_of_stock';
+  stockByType?: Record<
+    string,
+    { availableQty: number; stockState: 'in_stock' | 'low_stock' | 'out_of_stock' }
+  >;
   regularPriceNpr: number;
   effectivePriceNpr: number;
   discountPercent: number;
@@ -107,8 +111,15 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
     [product.variants, selectedColour]
   );
 
+  const getVariantStock = (v: Variant) =>
+    selectedProductTypeId && v.stockByType?.[selectedProductTypeId]
+      ? v.stockByType[selectedProductTypeId]
+      : { availableQty: v.availableQty, stockState: v.stockState };
+
   const [selectedSize, setSelectedSize] = useState(
-    sizesForColour.find((v) => v.availableQty > 0)?.size || sizesForColour[0]?.size || ''
+    sizesForColour.find((v) => getVariantStock(v).availableQty > 0)?.size ||
+      sizesForColour[0]?.size ||
+      ''
   );
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
@@ -126,6 +137,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const selectedVariant = product.variants.find(
     (v) => v.colourName === selectedColour && v.size === selectedSize
   );
+  const selectedVariantStock = selectedVariant ? getVariantStock(selectedVariant) : null;
 
   const displayFabricCare = selectedProductType?.fabricCare || product.fabricCare;
 
@@ -146,7 +158,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
     setSelectedColour(colour);
     setActiveIndex(0);
     const matching = product.variants.filter((v) => v.colourName === colour);
-    const firstInStock = matching.find((v) => v.availableQty > 0) ?? matching[0];
+    const firstInStock = matching.find((v) => getVariantStock(v).availableQty > 0) ?? matching[0];
     setSelectedSize(firstInStock?.size || '');
     setQuantity(1);
     setFeedback(null);
@@ -363,6 +375,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                     type="button"
                     onClick={() => {
                       setSelectedProductTypeId(pt.id);
+                      setQuantity(1);
                       setFeedback(null);
                     }}
                     className={`border px-3 py-1 text-xs font-semibold uppercase tracking-wider transition ${
@@ -453,7 +466,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
             </div>
             <div className="mt-2.5 flex flex-wrap gap-2.5">
               {sizesForColour.map((v) => {
-                const disabled = v.availableQty <= 0;
+                const disabled = getVariantStock(v).availableQty <= 0;
                 return (
                   <button
                     key={v.id}
@@ -606,17 +619,17 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
           )}
 
           {/* Stock Status */}
-          {selectedVariant && (
+          {selectedVariant && selectedVariantStock && (
             <div className="mt-4 text-xs font-medium">
-              {selectedVariant.stockState === 'out_of_stock' ? (
+              {selectedVariantStock.stockState === 'out_of_stock' ? (
                 <span className="text-red-700">Out of Stock for this variant</span>
-              ) : selectedVariant.stockState === 'low_stock' ? (
+              ) : selectedVariantStock.stockState === 'low_stock' ? (
                 <span className="text-terracotta">
-                  Low Stock — Only {selectedVariant.availableQty} left
+                  Low Stock — Only {selectedVariantStock.availableQty} left
                 </span>
               ) : (
                 <span className="text-emerald-800">
-                  In Stock ({selectedVariant.availableQty} available)
+                  In Stock ({selectedVariantStock.availableQty} available)
                 </span>
               )}
             </div>
@@ -637,7 +650,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                 type="button"
                 onClick={() =>
                   setQuantity((q) =>
-                    Math.min(selectedVariant?.availableQty || 1, q + 1)
+                    Math.min(selectedVariantStock?.availableQty || 1, q + 1)
                   )
                 }
                 className="px-3.5 py-3 text-sm"
@@ -648,11 +661,11 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
 
             <button
               type="button"
-              disabled={loading || !selectedVariant || selectedVariant.availableQty <= 0}
+              disabled={loading || !selectedVariant || (selectedVariantStock?.availableQty ?? 0) <= 0}
               onClick={handleAddToCart}
               className="flex-1 bg-terracotta py-3.5 text-xs font-semibold uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-maroon disabled:cursor-not-allowed disabled:bg-charcoal/30"
             >
-              {selectedVariant?.availableQty === 0
+              {selectedVariantStock?.availableQty === 0
                 ? 'Out of Stock'
                 : loading
                 ? 'Adding...'

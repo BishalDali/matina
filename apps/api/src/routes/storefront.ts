@@ -400,8 +400,78 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
 
     const basePricing = resolveProductPrice(product.basePriceNpr, null, product.offers);
 
+    const activeProductTypes = (product.productTypes || [])
+      .filter((pt) => pt.productType.isActive)
+      .map((pt) => ({
+        id: pt.productTypeId,
+        name: pt.productType.name,
+        slug: pt.productType.slug,
+        priceNpr: pt.priceNpr,
+        fabricCare: pt.fabricCare || null,
+      }));
+
+    const categoryBlanks =
+      activeProductTypes.length > 0
+        ? await prisma.blankStock.findMany({
+            where: { categoryId: product.categoryId, isActive: true },
+            select: {
+              productTypeId: true,
+              colourName: true,
+              size: true,
+              availableQty: true,
+              lowStockThreshold: true,
+            },
+          })
+        : [];
+
+    const typedPoolIds = new Set(
+      categoryBlanks.filter((b) => b.productTypeId).map((b) => b.productTypeId as string)
+    );
+    const blankLookup = new Map<string, { availableQty: number; lowStockThreshold: number }>();
+    for (const b of categoryBlanks) {
+      blankLookup.set(`${b.productTypeId || '__default__'}::${b.colourName}::${b.size}`, {
+        availableQty: b.availableQty,
+        lowStockThreshold: b.lowStockThreshold,
+      });
+    }
+
     const variants = product.variants.map((v) => {
-      const { availableQty: qty, lowStockThreshold: threshold } = resolveVariantStock(v);
+      const defaultStock = resolveVariantStock(v);
+      let stockByType: Record<
+        string,
+        { availableQty: number; stockState: 'in_stock' | 'low_stock' | 'out_of_stock' }
+      > | undefined;
+
+      let qty = defaultStock.availableQty;
+      let threshold = defaultStock.lowStockThreshold;
+
+      if (activeProductTypes.length > 0) {
+        stockByType = {};
+        let maxQty = 0;
+        let maxThreshold = threshold;
+        for (const pt of activeProductTypes) {
+          const entry = typedPoolIds.has(pt.id)
+            ? blankLookup.get(`${pt.id}::${v.colourName}::${v.size}`) ?? {
+                availableQty: 0,
+                lowStockThreshold: defaultStock.lowStockThreshold,
+              }
+            : blankLookup.get(`__default__::${v.colourName}::${v.size}`) ?? defaultStock;
+          const ptState: 'in_stock' | 'low_stock' | 'out_of_stock' =
+            entry.availableQty <= 0
+              ? 'out_of_stock'
+              : entry.availableQty <= entry.lowStockThreshold
+              ? 'low_stock'
+              : 'in_stock';
+          stockByType[pt.id] = { availableQty: entry.availableQty, stockState: ptState };
+          if (entry.availableQty >= maxQty) {
+            maxQty = entry.availableQty;
+            maxThreshold = entry.lowStockThreshold;
+          }
+        }
+        qty = maxQty;
+        threshold = maxThreshold;
+      }
+
       const stockState =
         qty <= 0 ? 'out_of_stock' : qty <= threshold ? 'low_stock' : 'in_stock';
       const pricing = resolveProductPrice(
@@ -419,6 +489,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         sku: v.sku,
         availableQty: qty,
         stockState,
+        ...(stockByType ? { stockByType } : {}),
         ...pricing,
       };
     });
@@ -438,16 +509,6 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         variants: { include: { blankStock: true, inventory: true } },
       },
     });
-
-    const activeProductTypes = (product.productTypes || [])
-      .filter((pt) => pt.productType.isActive)
-      .map((pt) => ({
-        id: pt.productTypeId,
-        name: pt.productType.name,
-        slug: pt.productType.slug,
-        priceNpr: pt.priceNpr,
-        fabricCare: pt.fabricCare || null,
-      }));
 
     res.json({
       id: product.id,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAdminAuth, requirePermission } from '../middleware/auth';
 import {
+  findBlankStockEntry,
   syncCategoryVariantsForBlankStock,
   syncProductVariantsFromBlankStock,
 } from '../lib/blank-stock';
@@ -310,25 +311,26 @@ adminCatalogueRouter.post(
 
         for (const v of variants) {
           const { initialQty = 0, lowStockThreshold = 5, ...variantData } = v;
-          const blank = await tx.blankStock.upsert({
-            where: {
-              categoryId_colourName_size: {
-                categoryId: product.categoryId,
-                colourName: variantData.colourName,
-                size: variantData.size,
-              },
-            },
-            create: {
-              categoryId: product.categoryId,
-              colourName: variantData.colourName,
-              colourHex: variantData.colourHex || '#1C1917',
-              size: variantData.size,
-              availableQty: initialQty,
-              lowStockThreshold,
-              isActive: true,
-            },
-            update: {},
+          const existingBlank = await findBlankStockEntry(tx, {
+            categoryId: product.categoryId,
+            productTypeId: null,
+            colourName: variantData.colourName,
+            size: variantData.size,
           });
+          const blank =
+            existingBlank ??
+            (await tx.blankStock.create({
+              data: {
+                categoryId: product.categoryId,
+                productTypeId: null,
+                colourName: variantData.colourName,
+                colourHex: variantData.colourHex || '#1C1917',
+                size: variantData.size,
+                availableQty: initialQty,
+                lowStockThreshold,
+                isActive: true,
+              },
+            }));
           await syncCategoryVariantsForBlankStock(tx, blank);
         }
 
@@ -586,17 +588,25 @@ adminCatalogueRouter.get(
     try {
       const filter = req.query.filter as string | undefined;
       const categoryId = req.query.categoryId as string | undefined;
+      const productTypeId = req.query.productTypeId as string | undefined;
       const rows = await prisma.blankStock.findMany({
         where: {
           isActive: true,
           ...(categoryId ? { categoryId } : {}),
+          ...(productTypeId === 'none'
+            ? { productTypeId: null }
+            : productTypeId
+            ? { productTypeId }
+            : {}),
         },
         include: {
           category: { select: { id: true, name: true, slug: true } },
+          productType: { select: { id: true, name: true, slug: true } },
           _count: { select: { variants: true } },
         },
         orderBy: [
           { category: { name: 'asc' } },
+          { productType: { name: 'asc' } },
           { colourName: 'asc' },
           { size: 'asc' },
         ],
@@ -623,6 +633,7 @@ adminCatalogueRouter.post(
     try {
       const {
         categoryId,
+        productTypeId,
         colourName,
         colourHex = '#1C1917',
         size,
@@ -630,6 +641,7 @@ adminCatalogueRouter.post(
         lowStockThreshold = 5,
       } = req.body as {
         categoryId: string;
+        productTypeId?: string | null;
         colourName: string;
         colourHex?: string;
         size: string;
@@ -639,6 +651,7 @@ adminCatalogueRouter.post(
 
       const cleanColour = colourName?.trim();
       const cleanSize = size?.trim().toUpperCase();
+      const resolvedProductTypeId = productTypeId?.trim() || null;
       if (!categoryId || !cleanColour || !cleanSize) {
         return res.status(400).json({ error: 'Category, colour name, and size are required' });
       }
@@ -647,14 +660,11 @@ adminCatalogueRouter.post(
       }
 
       const result = await prisma.$transaction(async (tx) => {
-        const existing = await tx.blankStock.findUnique({
-          where: {
-            categoryId_colourName_size: {
-              categoryId,
-              colourName: cleanColour,
-              size: cleanSize,
-            },
-          },
+        const existing = await findBlankStockEntry(tx, {
+          categoryId,
+          productTypeId: resolvedProductTypeId,
+          colourName: cleanColour,
+          size: cleanSize,
         });
 
         const blank = existing
@@ -666,11 +676,15 @@ adminCatalogueRouter.post(
                 lowStockThreshold,
                 isActive: true,
               },
-              include: { category: { select: { id: true, name: true, slug: true } } },
+              include: {
+                category: { select: { id: true, name: true, slug: true } },
+                productType: { select: { id: true, name: true, slug: true } },
+              },
             })
           : await tx.blankStock.create({
               data: {
                 categoryId,
+                productTypeId: resolvedProductTypeId,
                 colourName: cleanColour,
                 colourHex,
                 size: cleanSize,
@@ -678,7 +692,10 @@ adminCatalogueRouter.post(
                 lowStockThreshold,
                 isActive: true,
               },
-              include: { category: { select: { id: true, name: true, slug: true } } },
+              include: {
+                category: { select: { id: true, name: true, slug: true } },
+                productType: { select: { id: true, name: true, slug: true } },
+              },
             });
 
         if (availableQty !== 0 || !existing) {
@@ -810,7 +827,10 @@ adminCatalogueRouter.get(
         orderBy: { createdAt: 'desc' },
         include: {
           blankStock: {
-            include: { category: { select: { name: true } } },
+            include: {
+              category: { select: { name: true } },
+              productType: { select: { name: true } },
+            },
           },
           adminUser: { select: { name: true, email: true } },
         },
@@ -829,16 +849,21 @@ adminCatalogueRouter.get(
     try {
       const rows = await prisma.blankStock.findMany({
         where: { isActive: true },
-        include: { category: true },
-        orderBy: [{ category: { name: 'asc' } }, { colourName: 'asc' }, { size: 'asc' }],
+        include: { category: true, productType: true },
+        orderBy: [
+          { category: { name: 'asc' } },
+          { productType: { name: 'asc' } },
+          { colourName: 'asc' },
+          { size: 'asc' },
+        ],
       });
-      const header = 'Category,Colour,ColourHex,Size,AvailableQty,LowStockThreshold\n';
+      const header = 'Category,ProductType,Colour,ColourHex,Size,AvailableQty,LowStockThreshold\n';
       const csv =
         header +
         rows
           .map(
             (r) =>
-              `"${r.category.name.replace(/"/g, '""')}","${r.colourName}","${r.colourHex}","${r.size}",${r.availableQty},${r.lowStockThreshold}`
+              `"${r.category.name.replace(/"/g, '""')}","${(r.productType?.name || 'All / Default').replace(/"/g, '""')}","${r.colourName}","${r.colourHex}","${r.size}",${r.availableQty},${r.lowStockThreshold}`
           )
           .join('\n');
 

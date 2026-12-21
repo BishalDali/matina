@@ -177,6 +177,7 @@ model ProductType {
   createdAt    DateTime             @default(now()) @map("created_at")
   updatedAt    DateTime             @updatedAt @map("updated_at")
   products     ProductProductType[]
+  blankStocks  BlankStock[]
 
   @@index([isActive, displayOrder])
   @@map("product_types")
@@ -247,22 +248,25 @@ model ProductVariant {
 }
 
 model BlankStock {
-  id                String   @id @default(cuid())
-  categoryId        String   @map("category_id")
-  category          Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  colourName        String   @map("colour_name")
-  colourHex         String   @default("#1C1917") @map("colour_hex")
+  id                String       @id @default(cuid())
+  categoryId        String       @map("category_id")
+  category          Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  productTypeId     String?      @map("product_type_id")
+  productType       ProductType? @relation(fields: [productTypeId], references: [id], onDelete: SetNull)
+  colourName        String       @map("colour_name")
+  colourHex         String       @default("#1C1917") @map("colour_hex")
   size              String
-  availableQty      Int      @default(0) @map("available_qty")
-  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
-  isActive          Boolean  @default(true) @map("is_active")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  availableQty      Int          @default(0) @map("available_qty")
+  lowStockThreshold Int          @default(5) @map("low_stock_threshold")
+  isActive          Boolean      @default(true) @map("is_active")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
 
-  variants  ProductVariant[]
-  movements BlankStockMovement[]
+  variants   ProductVariant[]
+  movements  BlankStockMovement[]
+  orderItems OrderItem[]
 
-  @@unique([categoryId, colourName, size])
-  @@index([categoryId, isActive])
+  @@unique([categoryId, productTypeId, colourName, size])
+  @@index([categoryId, productTypeId, isActive])
   @@map("blank_stock")
 }
 
@@ -589,7 +593,10 @@ model OrderItem {
   productNameSnapshot  String          @map("product_name_snapshot")
   colourSnapshot       String          @map("colour_snapshot")
   sizeSnapshot         String          @map("size_snapshot")
+  productTypeId        String?         @map("product_type_id")
   productTypeName      String?         @map("product_type_name")
+  blankStockId         String?         @map("blank_stock_id")
+  blankStock           BlankStock?     @relation(fields: [blankStockId], references: [id], onDelete: SetNull)
   skuSnapshot          String          @map("sku_snapshot")
   regularPriceSnapshot Int             @map("regular_price_snapshot")
   unitPriceSnapshot    Int             @map("unit_price_snapshot")

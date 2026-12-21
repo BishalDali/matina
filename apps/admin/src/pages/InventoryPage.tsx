@@ -5,12 +5,14 @@ import { ColorPresetPicker } from '../components/ColorPresetPicker';
 interface BlankStockRow {
   id: string;
   categoryId: string;
+  productTypeId: string | null;
   colourName: string;
   colourHex: string;
   size: string;
   availableQty: number;
   lowStockThreshold: number;
   category: { id: string; name: string; slug: string };
+  productType?: { id: string; name: string; slug: string } | null;
   _count?: { variants: number };
 }
 
@@ -19,17 +21,26 @@ interface CategoryOption {
   name: string;
 }
 
+interface ProductTypeOption {
+  id: string;
+  name: string;
+  isActive?: boolean;
+}
+
 const COMMON_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
 export function InventoryPage() {
   const [rows, setRows] = useState<BlankStockRow[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [productTypes, setProductTypes] = useState<ProductTypeOption[]>([]);
   const [filter, setFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [productTypeFilter, setProductTypeFilter] = useState('');
   const [search, setSearch] = useState('');
 
   // Add / Restock form state
   const [categoryId, setCategoryId] = useState('');
+  const [productTypeId, setProductTypeId] = useState('');
   const [colourName, setColourName] = useState('Black');
   const [colourHex, setColourHex] = useState('#1C1917');
   const [size, setSize] = useState('M');
@@ -44,10 +55,11 @@ export function InventoryPage() {
     const params = new URLSearchParams();
     if (filter) params.set('filter', filter);
     if (categoryFilter) params.set('categoryId', categoryFilter);
+    if (productTypeFilter) params.set('productTypeId', productTypeFilter);
     const qs = params.toString() ? `?${params.toString()}` : '';
     const data = await adminFetch<BlankStockRow[]>(`/admin/inventory${qs}`);
     setRows(data);
-  }, [filter, categoryFilter]);
+  }, [filter, categoryFilter, productTypeFilter]);
 
   useEffect(() => {
     load();
@@ -60,6 +72,9 @@ export function InventoryPage() {
         setCategoryId(cats[0].id);
       }
     });
+    adminFetch<ProductTypeOption[]>('/admin/product-types')
+      .then((types) => setProductTypes(types.filter((t) => t.isActive !== false)))
+      .catch(() => {});
   }, []);
 
   const handleAddBlank = async (e: React.FormEvent) => {
@@ -71,6 +86,7 @@ export function InventoryPage() {
         method: 'POST',
         body: JSON.stringify({
           categoryId,
+          productTypeId: productTypeId || null,
           colourName,
           colourHex,
           size,
@@ -148,6 +164,19 @@ export function InventoryPage() {
             ))}
           </select>
           <select
+            value={productTypeFilter}
+            onChange={(e) => setProductTypeFilter(e.target.value)}
+            className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          >
+            <option value="">All Product Types</option>
+            <option value="none">Default / Untyped</option>
+            {productTypes.map((pt) => (
+              <option key={pt.id} value={pt.id}>
+                {pt.name}
+              </option>
+            ))}
+          </select>
+          <select
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             className="border border-gray-300 bg-white px-3 py-1.5 text-sm"
@@ -184,7 +213,7 @@ export function InventoryPage() {
           }}
         />
 
-        <div className="grid gap-3 sm:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-7">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-[11px] uppercase text-gray-500">Category</label>
             <select
@@ -196,6 +225,22 @@ export function InventoryPage() {
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] uppercase text-gray-500">Product Type</label>
+            <select
+              value={productTypeId}
+              onChange={(e) => setProductTypeId(e.target.value)}
+              className="w-full border px-2.5 py-1.5 text-sm"
+            >
+              <option value="">Default / Any</option>
+              {productTypes.map((pt) => (
+                <option key={pt.id} value={pt.id}>
+                  {pt.name}
                 </option>
               ))}
             </select>
@@ -278,6 +323,7 @@ export function InventoryPage() {
           <thead>
             <tr className="border-b bg-gray-50 text-xs uppercase text-gray-500">
               <th className="p-3">Category</th>
+              <th className="p-3">Product Type</th>
               <th className="p-3">Colour</th>
               <th className="p-3">Size</th>
               <th className="p-3">Designs Linked</th>
@@ -292,6 +338,7 @@ export function InventoryPage() {
                 if (!q) return true;
                 return (
                   r.category.name.toLowerCase().includes(q) ||
+                  (r.productType?.name || 'default').toLowerCase().includes(q) ||
                   r.colourName.toLowerCase().includes(q) ||
                   r.size.toLowerCase().includes(q)
                 );
@@ -299,6 +346,15 @@ export function InventoryPage() {
               .map((r) => (
               <tr key={r.id} className="border-b last:border-0">
                 <td className="p-3 font-medium">{r.category.name}</td>
+                <td className="p-3 text-xs text-gray-600">
+                  {r.productType ? (
+                    <span className="border border-gray-300 bg-gray-50 px-2 py-0.5 font-medium text-charcoal">
+                      {r.productType.name}
+                    </span>
+                  ) : (
+                    <span className="text-gray-400">Default</span>
+                  )}
+                </td>
                 <td className="p-3">
                   <span className="inline-flex items-center gap-2">
                     <span

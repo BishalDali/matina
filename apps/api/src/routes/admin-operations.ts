@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { orderStatusUpdateSchema } from '@matina/shared';
 import { prisma } from '../lib/prisma';
 import { calculateDeliveryFee, resolveProductPrice } from '../lib/pricing';
+import { resolveBlankStockForSelection } from '../lib/blank-stock';
 import { requireAdminAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 import {
   createPathaoOrder,
@@ -145,7 +146,9 @@ adminOperationsRouter.post(
           productNameSnapshot: string;
           colourSnapshot: string;
           sizeSnapshot: string;
+          productTypeId: string | null;
           productTypeName: string | null;
+          blankStockId: string | null;
           skuSnapshot: string;
           regularPriceSnapshot: number;
           unitPriceSnapshot: number;
@@ -175,21 +178,14 @@ adminOperationsRouter.post(
             },
           });
 
-          const blankStockId =
-            variant.blankStockId ??
-            (
-              await tx.blankStock.findUnique({
-                where: {
-                  categoryId_colourName_size: {
-                    categoryId: variant.product.categoryId,
-                    colourName: variant.colourName,
-                    size: variant.size,
-                  },
-                },
-                select: { id: true },
-              })
-            )?.id ??
-            null;
+          const resolvedBlank = await resolveBlankStockForSelection(tx, {
+            categoryId: variant.product.categoryId,
+            productTypeId: item.productTypeId || null,
+            colourName: variant.colourName,
+            size: variant.size,
+            fallbackBlankStockId: variant.blankStockId,
+          });
+          const blankStockId = resolvedBlank?.id ?? null;
 
           if (blankStockId) {
             const lockedRows = await tx.$queryRaw<
@@ -214,6 +210,13 @@ adminOperationsRouter.post(
               quantity: item.quantity,
               label: `${variant.product.name} (${variant.colourName}/${variant.size})`,
             });
+          } else if (variant.blankStockId) {
+            throw Object.assign(
+              new Error(
+                `Insufficient blank stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+              ),
+              { status: 409 }
+            );
           } else {
             const lockedRows = await tx.$queryRaw<
               Array<{ variant_id: string; available_qty: number }>
@@ -257,7 +260,9 @@ adminOperationsRouter.post(
             productNameSnapshot: variant.product.name,
             colourSnapshot: variant.colourName,
             sizeSnapshot: variant.size,
+            productTypeId: matchedType?.productTypeId || null,
             productTypeName: matchedType?.productType.name || null,
+            blankStockId,
             skuSnapshot: variant.sku,
             regularPriceSnapshot: pricing.regularPriceNpr,
             unitPriceSnapshot: pricing.effectivePriceNpr,
@@ -300,7 +305,9 @@ adminOperationsRouter.post(
             productNameSnapshot: item.customName,
             colourSnapshot: item.colourName,
             sizeSnapshot: item.size,
+            productTypeId: null,
             productTypeName: item.productTypeName || null,
+            blankStockId: item.blankStockId || null,
             skuSnapshot: 'CUSTOM',
             regularPriceSnapshot: item.unitPriceNpr,
             unitPriceSnapshot: item.unitPriceNpr,
@@ -461,17 +468,19 @@ adminOperationsRouter.delete(
         });
         if (!['cancelled', 'returned'].includes(order.status)) {
           for (const item of order.items) {
-            if (!item.variantId) continue;
-            const variant = await tx.productVariant.findUnique({
-              where: { id: item.variantId },
-              select: { blankStockId: true },
-            });
-            if (variant?.blankStockId) {
+            const variant = item.variantId
+              ? await tx.productVariant.findUnique({
+                  where: { id: item.variantId },
+                  select: { blankStockId: true },
+                })
+              : null;
+            const restoreBlankId = item.blankStockId ?? variant?.blankStockId ?? null;
+            if (restoreBlankId) {
               await tx.blankStock.update({
-                where: { id: variant.blankStockId },
+                where: { id: restoreBlankId },
                 data: { availableQty: { increment: item.quantity } },
               });
-            } else {
+            } else if (item.variantId) {
               await tx.inventory.updateMany({
                 where: { variantId: item.variantId },
                 data: { availableQty: { increment: item.quantity } },
@@ -598,19 +607,21 @@ adminOperationsRouter.patch(
 
         if (isRestockTransition) {
           for (const item of order.items) {
-            if (!item.variantId) continue;
-            const variant = await tx.productVariant.findUnique({
-              where: { id: item.variantId },
-              select: { blankStockId: true },
-            });
-            if (variant?.blankStockId) {
+            const variant = item.variantId
+              ? await tx.productVariant.findUnique({
+                  where: { id: item.variantId },
+                  select: { blankStockId: true },
+                })
+              : null;
+            const restoreBlankId = item.blankStockId ?? variant?.blankStockId ?? null;
+            if (restoreBlankId) {
               await tx.blankStock.update({
-                where: { id: variant.blankStockId },
+                where: { id: restoreBlankId },
                 data: { availableQty: { increment: item.quantity } },
               });
               await tx.blankStockMovement.create({
                 data: {
-                  blankStockId: variant.blankStockId,
+                  blankStockId: restoreBlankId,
                   delta: item.quantity,
                   reason: status === 'cancelled' ? 'order_cancelled' : 'delivery_failed',
                   note: `Order ${order.orderNumber}: ${note || status}`,
@@ -618,7 +629,7 @@ adminOperationsRouter.patch(
                   adminUserId: req.admin?.sub,
                 },
               });
-            } else {
+            } else if (item.variantId) {
               await tx.inventory.updateMany({
                 where: { variantId: item.variantId },
                 data: { availableQty: { increment: item.quantity } },
@@ -712,17 +723,19 @@ adminOperationsRouter.delete(
         });
         if (!['cancelled', 'returned'].includes(order.status)) {
           for (const item of order.items) {
-            if (!item.variantId) continue;
-            const variant = await tx.productVariant.findUnique({
-              where: { id: item.variantId },
-              select: { blankStockId: true },
-            });
-            if (variant?.blankStockId) {
+            const variant = item.variantId
+              ? await tx.productVariant.findUnique({
+                  where: { id: item.variantId },
+                  select: { blankStockId: true },
+                })
+              : null;
+            const restoreBlankId = item.blankStockId ?? variant?.blankStockId ?? null;
+            if (restoreBlankId) {
               await tx.blankStock.update({
-                where: { id: variant.blankStockId },
+                where: { id: restoreBlankId },
                 data: { availableQty: { increment: item.quantity } },
               });
-            } else {
+            } else if (item.variantId) {
               await tx.inventory.updateMany({
                 where: { variantId: item.variantId },
                 data: { availableQty: { increment: item.quantity } },
