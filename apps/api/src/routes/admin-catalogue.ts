@@ -288,6 +288,7 @@ adminCatalogueRouter.post(
                     create: productTypes.map((pt: any, idx: number) => ({
                       productTypeId: pt.productTypeId,
                       priceNpr: Number(pt.priceNpr) || 0,
+                      fabricCare: pt.fabricCare ? String(pt.fabricCare).trim() : null,
                       displayOrder: pt.displayOrder ?? idx,
                     })),
                   },
@@ -371,6 +372,7 @@ adminCatalogueRouter.patch(
                 productId: req.params.id,
                 productTypeId: pt.productTypeId,
                 priceNpr: Number(pt.priceNpr) || 0,
+                fabricCare: pt.fabricCare ? String(pt.fabricCare).trim() : null,
                 displayOrder: pt.displayOrder ?? idx,
               })),
             });

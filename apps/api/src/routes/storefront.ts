@@ -446,6 +446,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         name: pt.productType.name,
         slug: pt.productType.slug,
         priceNpr: pt.priceNpr,
+        fabricCare: pt.fabricCare || null,
       }));
 
     res.json({

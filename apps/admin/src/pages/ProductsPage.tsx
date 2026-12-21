@@ -32,6 +32,7 @@ interface ProductRow {
   productTypes?: Array<{
     productTypeId: string;
     priceNpr: number;
+    fabricCare?: string | null;
     productType: { id: string; name: string };
   }>;
 }
@@ -44,7 +45,7 @@ export function ProductsPage() {
     Array<{ id: string; name: string; isActive: boolean }>
   >([]);
   const [selectedProductTypes, setSelectedProductTypes] = useState<
-    Array<{ productTypeId: string; priceNpr: number }>
+    Array<{ productTypeId: string; priceNpr: number; fabricCare: string }>
   >([]);
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
@@ -131,6 +132,7 @@ export function ProductsPage() {
       (p.productTypes || []).map((pt) => ({
         productTypeId: pt.productTypeId,
         priceNpr: pt.priceNpr,
+        fabricCare: pt.fabricCare || '',
       }))
     );
     setBasePriceNpr(p.basePriceNpr);
@@ -560,45 +562,67 @@ export function ProductsPage() {
                         return (
                           <div
                             key={pt.id}
-                            className={`flex items-center justify-between gap-2 border px-3 py-2 text-xs ${
+                            className={`space-y-2 border px-3 py-2 text-xs ${
                               existing ? 'border-terracotta bg-terracotta/5' : 'border-gray-200'
                             }`}
                           >
-                            <label className="flex cursor-pointer items-center gap-2 font-medium">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(existing)}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setSelectedProductTypes((prev) => [
-                                      ...prev,
-                                      { productTypeId: pt.id, priceNpr: Number(basePriceNpr) || 0 },
-                                    ]);
-                                  } else {
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="flex cursor-pointer items-center gap-2 font-medium">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(existing)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedProductTypes((prev) => [
+                                        ...prev,
+                                        {
+                                          productTypeId: pt.id,
+                                          priceNpr: Number(basePriceNpr) || 0,
+                                          fabricCare: '',
+                                        },
+                                      ]);
+                                    } else {
+                                      setSelectedProductTypes((prev) =>
+                                        prev.filter((s) => s.productTypeId !== pt.id)
+                                      );
+                                    }
+                                  }}
+                                />
+                                <span>{pt.name}</span>
+                              </label>
+                              {existing && (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={existing.priceNpr}
+                                  onChange={(e) =>
                                     setSelectedProductTypes((prev) =>
-                                      prev.filter((s) => s.productTypeId !== pt.id)
-                                    );
+                                      prev.map((s) =>
+                                        s.productTypeId === pt.id
+                                          ? { ...s, priceNpr: Number(e.target.value) || 0 }
+                                          : s
+                                      )
+                                    )
                                   }
-                                }}
-                              />
-                              <span>{pt.name}</span>
-                            </label>
+                                  placeholder="Price (NPR)"
+                                  className="w-28 border bg-white px-2 py-1 text-xs"
+                                />
+                              )}
+                            </div>
                             {existing && (
                               <input
-                                type="number"
-                                min={0}
-                                value={existing.priceNpr}
+                                value={existing.fabricCare}
                                 onChange={(e) =>
                                   setSelectedProductTypes((prev) =>
                                     prev.map((s) =>
                                       s.productTypeId === pt.id
-                                        ? { ...s, priceNpr: Number(e.target.value) || 0 }
+                                        ? { ...s, fabricCare: e.target.value }
                                         : s
                                     )
                                   )
                                 }
-                                placeholder="Price (NPR)"
-                                className="w-28 border bg-white px-2 py-1 text-xs"
+                                placeholder={`Fabric & care for ${pt.name} (optional)...`}
+                                className="w-full border bg-white px-2 py-1 text-xs"
                               />
                             )}
                           </div>

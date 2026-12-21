@@ -189,6 +189,7 @@ model ProductProductType {
   productTypeId String      @map("product_type_id")
   productType   ProductType @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
   priceNpr      Int         @map("price_npr")
+  fabricCare    String?     @map("fabric_care")
   displayOrder  Int         @default(0) @map("display_order")
 
   @@unique([productId, productTypeId])

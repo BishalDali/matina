@@ -45,7 +45,13 @@ export interface ProductDetailData {
   };
   collections: Array<{ name: string; slug: string }>;
   images: Array<{ id: string; url: string; altText: string | null; colourName?: string | null }>;
-  productTypes?: Array<{ id: string; name: string; slug: string; priceNpr: number }>;
+  productTypes?: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    priceNpr: number;
+    fabricCare?: string | null;
+  }>;
   regularPriceNpr: number;
   effectivePriceNpr: number;
   discountPercent: number;
@@ -120,6 +126,8 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const selectedVariant = product.variants.find(
     (v) => v.colourName === selectedColour && v.size === selectedSize
   );
+
+  const displayFabricCare = selectedProductType?.fabricCare || product.fabricCare;
 
   const displayRegular = selectedProductType
     ? selectedProductType.priceNpr
@@ -689,12 +697,12 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
               </div>
             )}
 
-            {product.fabricCare && (
+            {displayFabricCare && (
               <div>
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-charcoal">
                   Fabric &amp; Care
                 </h2>
-                <p className="mt-2 leading-relaxed">{product.fabricCare}</p>
+                <p className="mt-2 leading-relaxed">{displayFabricCare}</p>
               </div>
             )}
           </div>
