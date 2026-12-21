@@ -104,10 +104,24 @@ const adminCreateOrderSchema = z.object({
   internalNotes: z.string().trim().max(1000).optional().or(z.literal('')),
   items: z
     .array(
-      z.object({
-        variantId: z.string().min(1),
-        quantity: z.number().int().min(1).max(100),
-      })
+      z.union([
+        z.object({
+          isCustom: z.literal(false).optional(),
+          variantId: z.string().min(1),
+          productTypeId: z.string().optional().nullable(),
+          quantity: z.number().int().min(1).max(100),
+        }),
+        z.object({
+          isCustom: z.literal(true),
+          customName: z.string().trim().min(1).max(160),
+          colourName: z.string().trim().min(1).max(60),
+          size: z.string().trim().min(1).max(30),
+          productTypeName: z.string().trim().max(80).optional().nullable(),
+          unitPriceNpr: z.number().int().min(0),
+          quantity: z.number().int().min(1).max(100),
+          blankStockId: z.string().optional().nullable(),
+        }),
+      ])
     )
     .min(1),
 });
@@ -126,11 +140,12 @@ adminOperationsRouter.post(
       const createdOrder = await prisma.$transaction(async (tx) => {
         let subtotalNpr = 0;
         const orderItemsData: Array<{
-          productId: string;
-          variantId: string;
+          productId: string | null;
+          variantId: string | null;
           productNameSnapshot: string;
           colourSnapshot: string;
           sizeSnapshot: string;
+          productTypeName: string | null;
           skuSnapshot: string;
           regularPriceSnapshot: number;
           unitPriceSnapshot: number;
@@ -139,21 +154,24 @@ adminOperationsRouter.post(
         }> = [];
         const blankMovementsToLog: Array<{
           blankStockId: string;
-          variantId: string;
+          variantId: string | null;
           quantity: number;
           label: string;
         }> = [];
         const legacyMovementsToLog: Array<{ variantId: string; quantity: number }> = [];
 
-        const sortedItems = [...input.items].sort((a, b) =>
-          a.variantId.localeCompare(b.variantId)
+        const catalogItems = input.items
+          .filter((i): i is Extract<typeof i, { variantId: string }> => !i.isCustom)
+          .sort((a, b) => a.variantId.localeCompare(b.variantId));
+        const customItems = input.items.filter(
+          (i): i is Extract<typeof i, { isCustom: true }> => Boolean(i.isCustom)
         );
 
-        for (const item of sortedItems) {
+        for (const item of catalogItems) {
           const variant = await tx.productVariant.findUniqueOrThrow({
             where: { id: item.variantId },
             include: {
-              product: { include: { offers: true } },
+              product: { include: { offers: true, productTypes: { include: { productType: true } } } },
             },
           });
 
@@ -216,8 +234,11 @@ adminOperationsRouter.post(
             legacyMovementsToLog.push({ variantId: variant.id, quantity: item.quantity });
           }
 
+          const matchedType = item.productTypeId
+            ? variant.product.productTypes.find((pt) => pt.productTypeId === item.productTypeId)
+            : undefined;
           const pricing = resolveProductPrice(
-            variant.product.basePriceNpr,
+            matchedType ? matchedType.priceNpr : variant.product.basePriceNpr,
             variant.priceOverrideNpr,
             variant.product.offers,
             variant.id
@@ -236,9 +257,53 @@ adminOperationsRouter.post(
             productNameSnapshot: variant.product.name,
             colourSnapshot: variant.colourName,
             sizeSnapshot: variant.size,
+            productTypeName: matchedType?.productType.name || null,
             skuSnapshot: variant.sku,
             regularPriceSnapshot: pricing.regularPriceNpr,
             unitPriceSnapshot: pricing.effectivePriceNpr,
+            quantity: item.quantity,
+            lineTotalNpr,
+          });
+        }
+
+        for (const item of customItems) {
+          if (item.blankStockId) {
+            const lockedRows = await tx.$queryRaw<
+              Array<{ id: string; available_qty: number; is_active: boolean }>
+            >`SELECT id, available_qty, is_active FROM blank_stock WHERE id = ${item.blankStockId} FOR UPDATE`;
+            const blank = lockedRows[0];
+            if (!blank || !blank.is_active || blank.available_qty < item.quantity) {
+              throw Object.assign(
+                new Error(
+                  `Insufficient blank stock for custom item ${item.customName} (${item.colourName}/${item.size}).`
+                ),
+                { status: 409 }
+              );
+            }
+            await tx.blankStock.update({
+              where: { id: item.blankStockId },
+              data: { availableQty: { decrement: item.quantity } },
+            });
+            blankMovementsToLog.push({
+              blankStockId: item.blankStockId,
+              variantId: null,
+              quantity: item.quantity,
+              label: `${item.customName} (${item.colourName}/${item.size})`,
+            });
+          }
+
+          const lineTotalNpr = item.unitPriceNpr * item.quantity;
+          subtotalNpr += lineTotalNpr;
+          orderItemsData.push({
+            productId: null,
+            variantId: null,
+            productNameSnapshot: item.customName,
+            colourSnapshot: item.colourName,
+            sizeSnapshot: item.size,
+            productTypeName: item.productTypeName || null,
+            skuSnapshot: 'CUSTOM',
+            regularPriceSnapshot: item.unitPriceNpr,
+            unitPriceSnapshot: item.unitPriceNpr,
             quantity: item.quantity,
             lineTotalNpr,
           });

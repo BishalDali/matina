@@ -68,6 +68,20 @@ export function OrdersPage() {
         blankStock?: { availableQty: number } | null;
         inventory?: { availableQty: number } | null;
       }>;
+      productTypes?: Array<{
+        productTypeId: string;
+        priceNpr: number;
+        productType: { id: string; name: string };
+      }>;
+    }>
+  >([]);
+  const [blankStocks, setBlankStocks] = useState<
+    Array<{
+      id: string;
+      colourName: string;
+      size: string;
+      availableQty: number;
+      category: { name: string };
     }>
   >([]);
   const [newSource, setNewSource] = useState('instagram');
@@ -86,8 +100,32 @@ export function OrdersPage() {
   const [newDeliveryFee, setNewDeliveryFee] = useState('100');
   const [newDiscount, setNewDiscount] = useState('0');
   const [newInternalNotes, setNewInternalNotes] = useState('');
-  const [newItems, setNewItems] = useState<Array<{ variantId: string; quantity: number }>>([
-    { variantId: '', quantity: 1 },
+  const [newItems, setNewItems] = useState<
+    Array<{
+      isCustom: boolean;
+      variantId: string;
+      productTypeId: string;
+      customName: string;
+      colourName: string;
+      size: string;
+      productTypeName: string;
+      unitPriceNpr: string;
+      blankStockId: string;
+      quantity: number;
+    }>
+  >([
+    {
+      isCustom: false,
+      variantId: '',
+      productTypeId: '',
+      customName: '',
+      colourName: '',
+      size: 'M',
+      productTypeName: '',
+      unitPriceNpr: '0',
+      blankStockId: '',
+      quantity: 1,
+    },
   ]);
   const [createError, setCreateError] = useState('');
   const [creatingOrder, setCreatingOrder] = useState(false);
@@ -140,11 +178,27 @@ export function OrdersPage() {
     setNewDeliveryFee('100');
     setNewDiscount('0');
     setNewInternalNotes('');
-    setNewItems([{ variantId: '', quantity: 1 }]);
+    setNewItems([
+      {
+        isCustom: false,
+        variantId: '',
+        productTypeId: '',
+        customName: '',
+        colourName: '',
+        size: 'M',
+        productTypeName: '',
+        unitPriceNpr: '0',
+        blankStockId: '',
+        quantity: 1,
+      },
+    ]);
     setShowCreateModal(true);
 
     if (products.length === 0) {
       adminFetch<typeof products>('/admin/products').then(setProducts).catch(() => {});
+    }
+    if (blankStocks.length === 0) {
+      adminFetch<typeof blankStocks>('/admin/inventory').then(setBlankStocks).catch(() => {});
     }
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
     if (cities.length === 0) {
@@ -166,13 +220,21 @@ export function OrdersPage() {
         label: `${p.name} — ${v.colourName}/${v.size} (Stock: ${stock}) — ${formatNPR(price)}`,
         price,
         stock,
+        productTypes: p.productTypes || [],
       };
     })
   );
 
   const createSubtotal = newItems.reduce((sum, it) => {
+    if (it.isCustom) {
+      return sum + (Number(it.unitPriceNpr) || 0) * it.quantity;
+    }
     const opt = allVariantOptions.find((v) => v.value === it.variantId);
-    return sum + (opt ? opt.price * it.quantity : 0);
+    if (!opt) return sum;
+    const pt = it.productTypeId
+      ? opt.productTypes.find((t) => t.productTypeId === it.productTypeId)
+      : undefined;
+    return sum + (pt ? pt.priceNpr : opt.price) * it.quantity;
   }, 0);
   const createTotal = Math.max(
     0,
@@ -182,9 +244,33 @@ export function OrdersPage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (creatingOrder) return;
-    const validItems = newItems.filter((i) => i.variantId && i.quantity > 0);
+    const validItems = newItems
+      .filter((i) =>
+        i.isCustom
+          ? i.customName.trim() && i.colourName.trim() && i.size.trim() && i.quantity > 0
+          : Boolean(i.variantId) && i.quantity > 0
+      )
+      .map((i) =>
+        i.isCustom
+          ? {
+              isCustom: true as const,
+              customName: i.customName.trim(),
+              colourName: i.colourName.trim(),
+              size: i.size.trim(),
+              productTypeName: i.productTypeName.trim() || null,
+              unitPriceNpr: Math.max(0, Number(i.unitPriceNpr) || 0),
+              blankStockId: i.blankStockId || null,
+              quantity: i.quantity,
+            }
+          : {
+              isCustom: false as const,
+              variantId: i.variantId,
+              ...(i.productTypeId ? { productTypeId: i.productTypeId } : {}),
+              quantity: i.quantity,
+            }
+      );
     if (validItems.length === 0) {
-      setCreateError('Please select at least one product variant.');
+      setCreateError('Please add at least one valid catalog or custom item.');
       return;
     }
     setCreateError('');
@@ -983,59 +1069,294 @@ export function OrdersPage() {
                 </div>
               </div>
 
-              <div className="space-y-2 border bg-gray-50 p-3">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3 border bg-gray-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase text-gray-600">
-                    Order Items (Deducts Inventory) *
+                    Order Items (Catalog or Custom) *
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setNewItems((prev) => [...prev, { variantId: '', quantity: 1 }])}
-                    className="text-xs font-semibold text-terracotta hover:underline"
-                  >
-                    + Add Item
-                  </button>
-                </div>
-                {newItems.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <div className="flex-1">
-                      <SearchableSelect
-                        value={item.variantId}
-                        placeholder="Select product variant..."
-                        searchPlaceholder="Search product, colour, size..."
-                        options={allVariantOptions.map((v) => ({ value: v.value, label: v.label }))}
-                        onChange={(val) =>
-                          setNewItems((prev) =>
-                            prev.map((row, i) => (i === idx ? { ...row, variantId: val } : row))
-                          )
-                        }
-                      />
-                    </div>
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={item.quantity}
-                      onChange={(e) =>
-                        setNewItems((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, quantity: Math.max(1, Number(e.target.value) || 1) } : row
-                          )
-                        )
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewItems((prev) => [
+                          ...prev,
+                          {
+                            isCustom: false,
+                            variantId: '',
+                            productTypeId: '',
+                            customName: '',
+                            colourName: '',
+                            size: 'M',
+                            productTypeName: '',
+                            unitPriceNpr: '0',
+                            blankStockId: '',
+                            quantity: 1,
+                          },
+                        ])
                       }
-                      className="w-20 border bg-white px-2 py-2 text-sm"
-                    />
-                    {newItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-xs text-red-600 hover:underline"
-                      >
-                        Remove
-                      </button>
-                    )}
+                      className="text-xs font-semibold text-charcoal hover:underline"
+                    >
+                      + Catalog Item
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewItems((prev) => [
+                          ...prev,
+                          {
+                            isCustom: true,
+                            variantId: '',
+                            productTypeId: '',
+                            customName: '',
+                            colourName: 'Black',
+                            size: 'L',
+                            productTypeName: '',
+                            unitPriceNpr: '0',
+                            blankStockId: '',
+                            quantity: 1,
+                          },
+                        ])
+                      }
+                      className="text-xs font-semibold text-terracotta hover:underline"
+                    >
+                      + Custom Item
+                    </button>
                   </div>
-                ))}
+                </div>
+                {newItems.map((item, idx) => {
+                  const selectedVarOpt = !item.isCustom
+                    ? allVariantOptions.find((v) => v.value === item.variantId)
+                    : undefined;
+                  return (
+                    <div key={idx} className="space-y-2 border bg-white p-2.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, isCustom: false } : row
+                                )
+                              )
+                            }
+                            className={`px-2 py-0.5 font-semibold uppercase ${
+                              !item.isCustom
+                                ? 'bg-charcoal text-ivory'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            Catalog Product
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? { ...row, isCustom: true, colourName: row.colourName || 'Black' }
+                                    : row
+                                )
+                              )
+                            }
+                            className={`px-2 py-0.5 font-semibold uppercase ${
+                              item.isCustom
+                                ? 'bg-terracotta text-ivory'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            Custom Order Item
+                          </button>
+                        </div>
+                        {newItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewItems((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
+                      {!item.isCustom ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-[220px] flex-1">
+                            <SearchableSelect
+                              value={item.variantId}
+                              placeholder="Select product variant..."
+                              searchPlaceholder="Search product, colour, size..."
+                              options={allVariantOptions.map((v) => ({
+                                value: v.value,
+                                label: v.label,
+                              }))}
+                              onChange={(val) => {
+                                const opt = allVariantOptions.find((v) => v.value === val);
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          variantId: val,
+                                          productTypeId: opt?.productTypes?.[0]?.productTypeId || '',
+                                        }
+                                      : row
+                                  )
+                                );
+                              }}
+                            />
+                          </div>
+                          {selectedVarOpt && selectedVarOpt.productTypes.length > 0 && (
+                            <select
+                              value={item.productTypeId}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, productTypeId: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="border bg-white px-2 py-2 text-xs"
+                            >
+                              {selectedVarOpt.productTypes.map((pt) => (
+                                <option key={pt.productTypeId} value={pt.productTypeId}>
+                                  {pt.productType.name} ({formatNPR(pt.priceNpr)})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={item.quantity}
+                            onChange={(e) =>
+                              setNewItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? { ...row, quantity: Math.max(1, Number(e.target.value) || 1) }
+                                    : row
+                                )
+                              )
+                            }
+                            className="w-20 border bg-white px-2 py-2 text-sm"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="grid gap-2 sm:grid-cols-4">
+                            <input
+                              required
+                              value={item.customName}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, customName: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Custom Item Name *"
+                              className="border px-2.5 py-1.5 text-xs sm:col-span-2"
+                            />
+                            <input
+                              required
+                              value={item.colourName}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, colourName: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Colour (e.g. Black) *"
+                              className="border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              required
+                              value={item.size}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, size: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Size (e.g. L) *"
+                              className="border px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-4">
+                            <input
+                              value={item.productTypeName}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, productTypeName: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Type / Fit (Optional)"
+                              className="border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              required
+                              value={item.unitPriceNpr}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, unitPriceNpr: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Unit Price (NPR) *"
+                              className="border px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={item.quantity}
+                              onChange={(e) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, quantity: Math.max(1, Number(e.target.value) || 1) }
+                                      : row
+                                  )
+                                )
+                              }
+                              placeholder="Qty"
+                              className="border px-2.5 py-1.5 text-xs"
+                            />
+                            <SearchableSelect
+                              value={item.blankStockId}
+                              placeholder="Blank Pool (Optional)..."
+                              searchPlaceholder="Deduct blank stock..."
+                              options={[
+                                { value: '', label: 'No stock deduction' },
+                                ...blankStocks.map((b) => ({
+                                  value: b.id,
+                                  label: `${b.category.name} — ${b.colourName}/${b.size} (${b.availableQty})`,
+                                })),
+                              ]}
+                              onChange={(val) =>
+                                setNewItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, blankStockId: val } : row
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-4">
