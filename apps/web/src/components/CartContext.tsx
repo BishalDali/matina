@@ -36,7 +36,7 @@ interface CartContextValue {
   cart: CartState;
   loading: boolean;
   refreshCart: () => Promise<void>;
-  addToCart: (variantId: string, quantity?: number) => Promise<void>;
+  addToCart: (variantId: string, quantity?: number, productTypeId?: string) => Promise<void>;
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
 }
@@ -69,12 +69,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     refreshCart();
   }, [refreshCart]);
 
-  const addToCart = async (variantId: string, quantity = 1) => {
+  const addToCart = async (variantId: string, quantity = 1, productTypeId?: string) => {
     setLoading(true);
     try {
       const data = await apiFetch<CartState>('/cart/items', {
         method: 'POST',
-        body: JSON.stringify({ variantId, quantity }),
+        body: JSON.stringify({
+          variantId,
+          quantity,
+          ...(productTypeId ? { productTypeId } : {}),
+        }),
       });
       setCart(data);
     } finally {

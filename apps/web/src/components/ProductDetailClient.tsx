@@ -45,6 +45,7 @@ export interface ProductDetailData {
   };
   collections: Array<{ name: string; slug: string }>;
   images: Array<{ id: string; url: string; altText: string | null; colourName?: string | null }>;
+  productTypes?: Array<{ id: string; name: string; slug: string; priceNpr: number }>;
   regularPriceNpr: number;
   effectivePriceNpr: number;
   discountPercent: number;
@@ -65,6 +66,9 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   }, [product.variants]);
 
   const [selectedColour, setSelectedColour] = useState(colours[0]?.name || '');
+  const productTypes = product.productTypes || [];
+  const [selectedProductTypeId, setSelectedProductTypeId] = useState(productTypes[0]?.id || '');
+  const selectedProductType = productTypes.find((pt) => pt.id === selectedProductTypeId) ?? null;
 
   const visibleImages = useMemo(() => {
     if (!selectedColour) return product.images;
@@ -117,10 +121,18 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
     (v) => v.colourName === selectedColour && v.size === selectedSize
   );
 
-  const displayRegular = selectedVariant?.regularPriceNpr ?? product.regularPriceNpr;
-  const displayEffective = selectedVariant?.effectivePriceNpr ?? product.effectivePriceNpr;
-  const displayDiscount = selectedVariant?.discountPercent ?? product.discountPercent;
-  const displayOffer = selectedVariant?.hasActiveOffer ?? product.hasActiveOffer;
+  const displayRegular = selectedProductType
+    ? selectedProductType.priceNpr
+    : selectedVariant?.regularPriceNpr ?? product.regularPriceNpr;
+  const displayEffective = selectedProductType
+    ? selectedProductType.priceNpr
+    : selectedVariant?.effectivePriceNpr ?? product.effectivePriceNpr;
+  const displayDiscount = selectedProductType
+    ? 0
+    : selectedVariant?.discountPercent ?? product.discountPercent;
+  const displayOffer = selectedProductType
+    ? false
+    : selectedVariant?.hasActiveOffer ?? product.hasActiveOffer;
 
   const handleColourChange = (colour: string) => {
     setSelectedColour(colour);
@@ -138,7 +150,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
       return;
     }
     try {
-      await addToCart(selectedVariant.id, quantity);
+      await addToCart(selectedVariant.id, quantity, selectedProductTypeId || undefined);
       setFeedback({ type: 'ok', msg: 'Added to your shopping bag.' });
     } catch (err) {
       setFeedback({
@@ -332,6 +344,31 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
               </Link>
             ))}
           </div>
+
+          {productTypes.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {productTypes.map((pt) => {
+                const active = pt.id === selectedProductTypeId;
+                return (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedProductTypeId(pt.id);
+                      setFeedback(null);
+                    }}
+                    className={`border px-3 py-1 text-xs font-semibold uppercase tracking-wider transition ${
+                      active
+                        ? 'border-charcoal bg-charcoal text-ivory'
+                        : 'border-cream bg-ivory text-charcoal/80 hover:border-charcoal'
+                    }`}
+                  >
+                    {pt.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <h1 className="mt-2 font-serif text-2xl font-medium text-charcoal sm:text-3xl lg:text-4xl">
             {product.name}

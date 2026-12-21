@@ -246,6 +246,10 @@ adminCatalogueRouter.get(
             where: { isActive: true },
             include: { blankStock: true, inventory: true },
           },
+          productTypes: {
+            include: { productType: true },
+            orderBy: { displayOrder: 'asc' },
+          },
           offers: true,
         },
       });
@@ -265,6 +269,7 @@ adminCatalogueRouter.post(
         collectionIds = [],
         images = [],
         variants = [],
+        productTypes = [],
         ...productData
       } = req.body;
 
@@ -277,6 +282,17 @@ adminCatalogueRouter.post(
                 collectionId: cid,
               })),
             },
+            ...(Array.isArray(productTypes) && productTypes.length > 0
+              ? {
+                  productTypes: {
+                    create: productTypes.map((pt: any, idx: number) => ({
+                      productTypeId: pt.productTypeId,
+                      priceNpr: Number(pt.priceNpr) || 0,
+                      displayOrder: pt.displayOrder ?? idx,
+                    })),
+                  },
+                }
+              : {}),
             images: {
               create: (images as any[]).map((img: any, idx: number) => ({
                 url: img.url,
@@ -343,8 +359,23 @@ adminCatalogueRouter.patch(
   requirePermission('products:write'),
   async (req, res, next) => {
     try {
-      const { collectionIds, images, ...productData } = req.body;
+      const { collectionIds, images, productTypes, ...productData } = req.body;
       const updated = await prisma.$transaction(async (tx) => {
+        if (Array.isArray(productTypes)) {
+          await tx.productProductType.deleteMany({
+            where: { productId: req.params.id },
+          });
+          if (productTypes.length > 0) {
+            await tx.productProductType.createMany({
+              data: productTypes.map((pt: any, idx: number) => ({
+                productId: req.params.id,
+                productTypeId: pt.productTypeId,
+                priceNpr: Number(pt.priceNpr) || 0,
+                displayOrder: pt.displayOrder ?? idx,
+              })),
+            });
+          }
+        }
         if (Array.isArray(collectionIds)) {
           await tx.productCollection.deleteMany({
             where: { productId: req.params.id },
@@ -436,6 +467,93 @@ adminCatalogueRouter.delete(
   async (req, res, next) => {
     try {
       await prisma.productVariant.delete({ where: { id: req.params.variantId } });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.get(
+  '/product-types',
+  requirePermission('products:read'),
+  async (_req, res, next) => {
+    try {
+      const items = await prisma.productType.findMany({
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+        include: { _count: { select: { products: true } } },
+      });
+      res.json(items);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.post(
+  '/product-types',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      const { name, slug, description, displayOrder = 0, isActive = true } = req.body;
+      const item = await prisma.productType.create({
+        data: {
+          name: String(name).trim(),
+          slug: String(slug || name)
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-'),
+          description: description ? String(description).trim() : null,
+          displayOrder: Number(displayOrder) || 0,
+          isActive: Boolean(isActive),
+        },
+      });
+      res.status(201).json(item);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.patch(
+  '/product-types/:id',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      const data: Record<string, unknown> = {};
+      if (req.body.name !== undefined) data.name = String(req.body.name).trim();
+      if (req.body.slug !== undefined) {
+        data.slug = String(req.body.slug)
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-');
+      }
+      if (req.body.description !== undefined) {
+        data.description = req.body.description ? String(req.body.description).trim() : null;
+      }
+      if (req.body.displayOrder !== undefined) {
+        data.displayOrder = Number(req.body.displayOrder) || 0;
+      }
+      if (req.body.isActive !== undefined) {
+        data.isActive = Boolean(req.body.isActive);
+      }
+      const item = await prisma.productType.update({
+        where: { id: req.params.id },
+        data,
+      });
+      res.json(item);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminCatalogueRouter.delete(
+  '/product-types/:id',
+  requirePermission('products:write'),
+  async (req, res, next) => {
+    try {
+      await prisma.productType.delete({ where: { id: req.params.id } });
       res.json({ ok: true });
     } catch (err) {
       next(err);

@@ -1,13 +1,50 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { apiFetch } from '@/lib/api';
+
+interface BrandInfo {
+  name?: string;
+  tagline?: string;
+  desktopLogoUrl?: string;
+  mobileLogoUrl?: string;
+  svgIconUrl?: string;
+}
 
 export function Footer() {
+  const [brand, setBrand] = useState<BrandInfo | null>(null);
+
+  useEffect(() => {
+    apiFetch<{ brand?: BrandInfo | null }>('/storefront/navigation')
+      .then((data) => {
+        if (data?.brand) setBrand(data.brand);
+      })
+      .catch(() => {});
+  }, []);
+
+  const logoSrc = brand?.desktopLogoUrl || brand?.mobileLogoUrl || brand?.svgIconUrl;
+
   return (
     <footer className="border-t border-cream bg-stone/75 text-charcoal">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
-          <h3 className="font-serif text-2xl font-semibold tracking-[0.2em]">MATINA</h3>
+          <Link href="/" className="inline-block">
+            {logoSrc ? (
+              <img
+                src={logoSrc}
+                alt={brand?.name || 'MATINA'}
+                className="h-10 w-auto object-contain"
+              />
+            ) : (
+              <h3 className="font-serif text-2xl font-semibold tracking-[0.2em]">
+                {brand?.name || 'MATINA'}
+              </h3>
+            )}
+          </Link>
           <p className="mt-3 text-sm leading-relaxed text-charcoal/75">
-            Nepal&apos;s living culture reimagined through contemporary streetwear.
+            {brand?.tagline ||
+              "Nepal's living culture reimagined through contemporary streetwear."}
           </p>
         </div>
 
@@ -59,7 +96,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-cream px-4 py-5 text-center text-xs text-charcoal/60">
-        &copy; {new Date().getFullYear()} Matina Clothing. All rights reserved.
+        &copy; {new Date().getFullYear()} {brand?.name || 'Matina Clothing'}. All rights reserved.
       </div>
     </footer>
   );

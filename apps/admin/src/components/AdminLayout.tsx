@@ -28,6 +28,7 @@ const NAV_ITEMS = [
   { to: '/custom-orders', label: 'Custom Designs', icon: Palette, perm: 'orders:read' },
   { to: '/custom-templates', label: 'Custom Mockups', icon: Layers, perm: 'products:read' },
   { to: '/products', label: 'Products', icon: Package, perm: 'products:read' },
+  { to: '/product-types', label: 'Product Types', icon: Tag, perm: 'products:read' },
   { to: '/categories', label: 'Categories', icon: FolderTree, perm: 'categories:read' },
   { to: '/collections', label: 'Collections', icon: Layers, perm: 'collections:read' },
   { to: '/inventory', label: 'Inventory / Stock', icon: Boxes, perm: 'inventory:read' },

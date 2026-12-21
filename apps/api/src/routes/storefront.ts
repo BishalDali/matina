@@ -36,8 +36,17 @@ function formatProductCard(product: {
     blankStock?: { availableQty: number; lowStockThreshold: number; isActive?: boolean } | null;
     inventory: { availableQty: number; lowStockThreshold: number } | null;
   }>;
+  productTypes?: Array<{
+    priceNpr: number;
+    productType?: { isActive: boolean } | null;
+  }>;
 }) {
-  const pricing = resolveProductPrice(product.basePriceNpr, null, product.offers);
+  const activeTypePrices = (product.productTypes || [])
+    .filter((pt) => pt.productType?.isActive !== false)
+    .map((pt) => pt.priceNpr);
+  const cardBasePrice =
+    activeTypePrices.length > 0 ? Math.min(...activeTypePrices) : product.basePriceNpr;
+  const pricing = resolveProductPrice(cardBasePrice, null, product.offers);
   const activeVariants = product.variants.filter((v) => v.isActive);
   const totalStock = activeVariants.reduce(
     (sum, v) => sum + resolveVariantStock(v).availableQty,
@@ -161,6 +170,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
           category: { select: { id: true, name: true, slug: true } },
           images: { orderBy: { displayOrder: 'asc' }, take: 4 },
           offers: true,
+          productTypes: { include: { productType: { select: { isActive: true } } } },
           variants: { include: { blankStock: true, inventory: true } },
         },
       }),
@@ -184,6 +194,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
           category: { select: { id: true, name: true, slug: true } },
           images: { orderBy: { displayOrder: 'asc' }, take: 4 },
           offers: true,
+          productTypes: { include: { productType: { select: { isActive: true } } } },
           variants: { include: { blankStock: true, inventory: true } },
         },
       }),
@@ -200,6 +211,7 @@ storefrontRouter.get('/home', async (_req, res, next) => {
               category: { select: { id: true, name: true, slug: true } },
               images: { orderBy: { displayOrder: 'asc' }, take: 4 },
               offers: true,
+              productTypes: { include: { productType: { select: { isActive: true } } } },
               variants: { include: { blankStock: true, inventory: true } },
             },
           });
@@ -288,6 +300,7 @@ storefrontRouter.get('/products', async (req, res, next) => {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
+        productTypes: { include: { productType: { select: { isActive: true } } } },
         variants: { include: { blankStock: true, inventory: true } },
       },
     });
@@ -369,6 +382,10 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
           orderBy: { displayOrder: 'asc' },
         },
         offers: true,
+        productTypes: {
+          include: { productType: true },
+          orderBy: [{ priceNpr: 'asc' }, { displayOrder: 'asc' }],
+        },
         variants: {
           where: { isActive: true },
           include: { blankStock: true, inventory: true },
@@ -417,9 +434,19 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { displayOrder: 'asc' }, take: 4 },
         offers: true,
+        productTypes: { include: { productType: { select: { isActive: true } } } },
         variants: { include: { blankStock: true, inventory: true } },
       },
     });
+
+    const activeProductTypes = (product.productTypes || [])
+      .filter((pt) => pt.productType.isActive)
+      .map((pt) => ({
+        id: pt.productTypeId,
+        name: pt.productType.name,
+        slug: pt.productType.slug,
+        priceNpr: pt.priceNpr,
+      }));
 
     res.json({
       id: product.id,
@@ -436,6 +463,7 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
       category: product.category,
       collections: product.collections.map((c) => c.collection),
       images: product.images,
+      productTypes: activeProductTypes,
       ...basePricing,
       variants,
       relatedProducts: relatedRaw.map(formatProductCard),

@@ -94,6 +94,7 @@ async function buildCartResponse(sessionToken: string) {
                 include: {
                   images: { orderBy: { displayOrder: 'asc' }, take: 1 },
                   offers: true,
+                  productTypes: true,
                 },
               },
             },
@@ -114,8 +115,11 @@ async function buildCartResponse(sessionToken: string) {
   const items = cart.items.map((item) => {
     const v = item.variant;
     const p = v.product;
+    const matchedType = item.productTypeId
+      ? p.productTypes.find((pt) => pt.productTypeId === item.productTypeId)
+      : undefined;
     const pricing = resolveProductPrice(
-      p.basePriceNpr,
+      matchedType ? matchedType.priceNpr : p.basePriceNpr,
       v.priceOverrideNpr,
       p.offers,
       v.id
@@ -137,6 +141,8 @@ async function buildCartResponse(sessionToken: string) {
       colourName: v.colourName,
       colourHex: v.colourHex,
       size: v.size,
+      productTypeId: item.productTypeId ?? null,
+      productTypeName: item.productTypeName ?? null,
       sku: v.sku,
       quantity: item.quantity,
       availableQty,
@@ -162,9 +168,10 @@ cartCheckoutRouter.get('/cart', async (req, res, next) => {
 cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
   try {
     const token = getOrCreateSessionToken(req, res);
-    const { variantId, quantity = 1 } = req.body as {
+    const { variantId, quantity = 1, productTypeId } = req.body as {
       variantId?: string;
       quantity?: number;
+      productTypeId?: string;
     };
 
     if (!variantId || quantity < 1) {
@@ -173,11 +180,31 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
 
     const variant = await prisma.productVariant.findUnique({
       where: { id: variantId },
-      include: { blankStock: true, inventory: true, product: true },
+      include: {
+        blankStock: true,
+        inventory: true,
+        product: {
+          include: {
+            productTypes: { include: { productType: true } },
+          },
+        },
+      },
     });
 
     if (!variant || !variant.isActive || variant.product.status !== 'published') {
       return res.status(404).json({ error: 'Product variant not available' });
+    }
+
+    let resolvedTypeId: string | null = null;
+    let resolvedTypeName: string | null = null;
+    if (productTypeId) {
+      const matched = variant.product.productTypes.find(
+        (pt) => pt.productTypeId === productTypeId && pt.productType.isActive
+      );
+      if (matched) {
+        resolvedTypeId = matched.productTypeId;
+        resolvedTypeName = matched.productType.name;
+      }
     }
 
     const available = resolveVariantStock(variant).availableQty;
@@ -215,8 +242,19 @@ cartCheckoutRouter.post('/cart/items', async (req, res, next) => {
 
     await prisma.cartItem.upsert({
       where: { cartId_variantId: { cartId: cart.id, variantId } },
-      update: { quantity: targetQty },
-      create: { cartId: cart.id, variantId, quantity },
+      update: {
+        quantity: targetQty,
+        ...(resolvedTypeId
+          ? { productTypeId: resolvedTypeId, productTypeName: resolvedTypeName }
+          : {}),
+      },
+      create: {
+        cartId: cart.id,
+        variantId,
+        quantity,
+        productTypeId: resolvedTypeId,
+        productTypeName: resolvedTypeName,
+      },
     });
 
     const updated = await buildCartResponse(token);
@@ -415,6 +453,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
         productNameSnapshot: string;
         colourSnapshot: string;
         sizeSnapshot: string;
+        productTypeName: string | null;
         skuSnapshot: string;
         regularPriceSnapshot: number;
         unitPriceSnapshot: number;
@@ -439,7 +478,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
         const variant = await tx.productVariant.findUniqueOrThrow({
           where: { id: cartItem.variantId },
           include: {
-            product: { include: { offers: true } },
+            product: { include: { offers: true, productTypes: true } },
           },
         });
 
@@ -499,8 +538,13 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
           legacyMovementsToLog.push({ variantId: variant.id, quantity: cartItem.quantity });
         }
 
+        const matchedType = cartItem.productTypeId
+          ? variant.product.productTypes.find(
+              (pt) => pt.productTypeId === cartItem.productTypeId
+            )
+          : undefined;
         const pricing = resolveProductPrice(
-          variant.product.basePriceNpr,
+          matchedType ? matchedType.priceNpr : variant.product.basePriceNpr,
           variant.priceOverrideNpr,
           variant.product.offers,
           variant.id
@@ -521,6 +565,7 @@ cartCheckoutRouter.post('/orders', requireCustomerAuth, orderLimiter, async (req
           productNameSnapshot: variant.product.name,
           colourSnapshot: variant.colourName,
           sizeSnapshot: variant.size,
+          productTypeName: cartItem.productTypeName || null,
           skuSnapshot: variant.sku,
           regularPriceSnapshot: pricing.regularPriceNpr,
           unitPriceSnapshot: pricing.effectivePriceNpr,

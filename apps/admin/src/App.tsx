@@ -40,6 +40,28 @@ function ProtectedRoutes() {
         <Route path="/sections" element={<SectionsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route
+          path="/product-types"
+          element={
+            <CrudResourcePage
+              title="Product Types"
+              endpoint="/admin/product-types"
+              columns={[
+                { key: 'name', label: 'Name' },
+                { key: 'slug', label: 'Slug' },
+                { key: 'displayOrder', label: 'Order' },
+                { key: '_count.products', label: 'Products' },
+              ]}
+              toggleField={{ key: 'isActive', label: 'Active' }}
+              createFields={[
+                { key: 'name', label: 'Type Name (e.g. Oversized, Regular Fit)', required: true },
+                { key: 'slug', label: 'Slug', required: true },
+                { key: 'description', label: 'Description' },
+                { key: 'displayOrder', label: 'Display Order', type: 'number' },
+              ]}
+            />
+          }
+        />
+        <Route
           path="/collections"
           element={
             <CrudResourcePage

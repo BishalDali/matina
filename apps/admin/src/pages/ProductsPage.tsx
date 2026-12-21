@@ -29,12 +29,23 @@ interface ProductRow {
     inventory: { availableQty: number } | null;
   }>;
   offers: Array<{ id: string; offerPriceNpr: number; isActive: boolean }>;
+  productTypes?: Array<{
+    productTypeId: string;
+    priceNpr: number;
+    productType: { id: string; name: string };
+  }>;
 }
 
 export function ProductsPage() {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [collections, setCollections] = useState<Array<{ id: string; name: string }>>([]);
+  const [allProductTypes, setAllProductTypes] = useState<
+    Array<{ id: string; name: string; isActive: boolean }>
+  >([]);
+  const [selectedProductTypes, setSelectedProductTypes] = useState<
+    Array<{ productTypeId: string; priceNpr: number }>
+  >([]);
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
   const [search, setSearch] = useState('');
@@ -66,14 +77,18 @@ export function ProductsPage() {
   const [initialQty, setInitialQty] = useState(10);
 
   const load = useCallback(async () => {
-    const [p, c, cols] = await Promise.all([
+    const [p, c, cols, pts] = await Promise.all([
       adminFetch<ProductRow[]>('/admin/products'),
       adminFetch<Array<{ id: string; name: string }>>('/admin/categories'),
       adminFetch<Array<{ id: string; name: string }>>('/admin/collections'),
+      adminFetch<Array<{ id: string; name: string; isActive: boolean }>>('/admin/product-types').catch(
+        () => []
+      ),
     ]);
     setProducts(p);
     setCategories(c);
     setCollections(cols);
+    setAllProductTypes(pts.filter((pt) => pt.isActive));
     if (c[0] && !categoryId) setCategoryId(c[0].id);
   }, [categoryId]);
 
@@ -88,6 +103,7 @@ export function ProductsPage() {
     setSkuPrefix('');
     setCategoryId(categories[0]?.id || '');
     setSelectedCollections([]);
+    setSelectedProductTypes([]);
     setBasePriceNpr(2999);
     setOfferPriceNpr('');
     setShortDescription('');
@@ -111,6 +127,12 @@ export function ProductsPage() {
     setSkuPrefix(p.skuPrefix);
     setCategoryId(p.category.id);
     setSelectedCollections(p.collections.map((c) => c.collection.id));
+    setSelectedProductTypes(
+      (p.productTypes || []).map((pt) => ({
+        productTypeId: pt.productTypeId,
+        priceNpr: pt.priceNpr,
+      }))
+    );
     setBasePriceNpr(p.basePriceNpr);
     const activeOffer = p.offers.find((o) => o.isActive);
     setOfferPriceNpr(activeOffer ? activeOffer.offerPriceNpr : '');
@@ -224,6 +246,7 @@ export function ProductsPage() {
           isFeatured,
           basePriceNpr: Number(basePriceNpr),
           images: validImages,
+          productTypes: selectedProductTypes,
         }),
       });
     } else {
@@ -242,6 +265,7 @@ export function ProductsPage() {
           basePriceNpr: Number(basePriceNpr),
           status: 'published',
           images: validImages,
+          productTypes: selectedProductTypes,
         }),
       });
 
@@ -515,6 +539,74 @@ export function ProductsPage() {
                     </p>
                   </div>
                 )}
+
+                <div className="space-y-2 border-t pt-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase">Product Types &amp; Prices (Optional)</p>
+                    <p className="text-[11px] text-gray-500">
+                      Select multiple product types (e.g. Regular Fit, Oversized) and set each price. Storefront lists show the cheapest price.
+                    </p>
+                  </div>
+                  {allProductTypes.length === 0 ? (
+                    <p className="text-xs text-gray-400">
+                      No product types created yet. Add them under Product Types in the sidebar.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {allProductTypes.map((pt) => {
+                        const existing = selectedProductTypes.find(
+                          (s) => s.productTypeId === pt.id
+                        );
+                        return (
+                          <div
+                            key={pt.id}
+                            className={`flex items-center justify-between gap-2 border px-3 py-2 text-xs ${
+                              existing ? 'border-terracotta bg-terracotta/5' : 'border-gray-200'
+                            }`}
+                          >
+                            <label className="flex cursor-pointer items-center gap-2 font-medium">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(existing)}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedProductTypes((prev) => [
+                                      ...prev,
+                                      { productTypeId: pt.id, priceNpr: Number(basePriceNpr) || 0 },
+                                    ]);
+                                  } else {
+                                    setSelectedProductTypes((prev) =>
+                                      prev.filter((s) => s.productTypeId !== pt.id)
+                                    );
+                                  }
+                                }}
+                              />
+                              <span>{pt.name}</span>
+                            </label>
+                            {existing && (
+                              <input
+                                type="number"
+                                min={0}
+                                value={existing.priceNpr}
+                                onChange={(e) =>
+                                  setSelectedProductTypes((prev) =>
+                                    prev.map((s) =>
+                                      s.productTypeId === pt.id
+                                        ? { ...s, priceNpr: Number(e.target.value) || 0 }
+                                        : s
+                                    )
+                                  )
+                                }
+                                placeholder="Price (NPR)"
+                                className="w-28 border bg-white px-2 py-1 text-xs"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 <div className="space-y-4 border-t pt-3">
                   <div>

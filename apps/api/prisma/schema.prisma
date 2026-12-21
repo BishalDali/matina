@@ -154,16 +154,46 @@ model Product {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  collections ProductCollection[]
-  images      ProductImage[]
-  variants    ProductVariant[]
-  offers      ProductOffer[]
-  wishlists   WishlistItem[]
-  orderItems  OrderItem[]
+  collections  ProductCollection[]
+  images       ProductImage[]
+  variants     ProductVariant[]
+  offers       ProductOffer[]
+  productTypes ProductProductType[]
+  wishlists    WishlistItem[]
+  orderItems   OrderItem[]
 
   @@index([status, categoryId, displayOrder])
   @@index([status, isFeatured])
   @@map("products")
+}
+
+model ProductType {
+  id           String               @id @default(cuid())
+  name         String
+  slug         String               @unique
+  description  String?
+  displayOrder Int                  @default(0) @map("display_order")
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  products     ProductProductType[]
+
+  @@index([isActive, displayOrder])
+  @@map("product_types")
+}
+
+model ProductProductType {
+  id            String      @id @default(cuid())
+  productId     String      @map("product_id")
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productTypeId String      @map("product_type_id")
+  productType   ProductType @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
+  priceNpr      Int         @map("price_npr")
+  displayOrder  Int         @default(0) @map("display_order")
+
+  @@unique([productId, productTypeId])
+  @@index([productId, displayOrder])
+  @@map("product_product_types")
 }
 
 model ProductCollection {
@@ -456,12 +486,14 @@ model Cart {
 }
 
 model CartItem {
-  id        String         @id @default(cuid())
-  cartId    String         @map("cart_id")
-  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  variantId String         @map("variant_id")
-  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  quantity  Int            @default(1)
+  id              String         @id @default(cuid())
+  cartId          String         @map("cart_id")
+  cart            Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId       String         @map("variant_id")
+  variant         ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  productTypeId   String?        @map("product_type_id")
+  productTypeName String?        @map("product_type_name")
+  quantity        Int            @default(1)
 
   @@unique([cartId, variantId])
   @@map("cart_items")
@@ -556,6 +588,7 @@ model OrderItem {
   productNameSnapshot  String          @map("product_name_snapshot")
   colourSnapshot       String          @map("colour_snapshot")
   sizeSnapshot         String          @map("size_snapshot")
+  productTypeName      String?         @map("product_type_name")
   skuSnapshot          String          @map("sku_snapshot")
   regularPriceSnapshot Int             @map("regular_price_snapshot")
   unitPriceSnapshot    Int             @map("unit_price_snapshot")
