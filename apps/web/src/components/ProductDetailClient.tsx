@@ -81,16 +81,49 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  const colours = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const v of product.variants) map.set(v.colourName, v.colourHex);
-    return Array.from(map.entries()).map(([name, hex]) => ({ name, hex }));
-  }, [product.variants]);
-
-  const [selectedColour, setSelectedColour] = useState(colours[0]?.name || '');
   const productTypes = product.productTypes || [];
   const [selectedProductTypeId, setSelectedProductTypeId] = useState(productTypes[0]?.id || '');
   const selectedProductType = productTypes.find((pt) => pt.id === selectedProductTypeId) ?? null;
+
+  const colours = useMemo(() => {
+    const allMap = new Map<string, string>();
+    const availableMap = new Map<string, string>();
+    for (const v of product.variants) {
+      allMap.set(v.colourName, v.colourHex);
+      const qty =
+        selectedProductTypeId && v.stockByType?.[selectedProductTypeId]
+          ? v.stockByType[selectedProductTypeId].availableQty
+          : v.availableQty;
+      if (qty > 0) {
+        availableMap.set(v.colourName, v.colourHex);
+      }
+    }
+    const targetMap =
+      selectedProductTypeId && availableMap.size > 0 ? availableMap : allMap;
+    return Array.from(targetMap.entries()).map(([name, hex]) => ({ name, hex }));
+  }, [product.variants, selectedProductTypeId]);
+
+  const [selectedColour, setSelectedColour] = useState(colours[0]?.name || '');
+
+  useEffect(() => {
+    if (colours.length > 0 && !colours.some((c) => c.name === selectedColour)) {
+      const nextColour = colours[0].name;
+      setSelectedColour(nextColour);
+      setActiveIndex(0);
+      const matching = product.variants.filter((v) => v.colourName === nextColour);
+      const firstInStock =
+        matching.find((v) => {
+          const qty =
+            selectedProductTypeId && v.stockByType?.[selectedProductTypeId]
+              ? v.stockByType[selectedProductTypeId].availableQty
+              : v.availableQty;
+          return qty > 0;
+        }) ?? matching[0];
+      if (firstInStock) {
+        setSelectedSize(firstInStock.size);
+      }
+    }
+  }, [colours, selectedColour, product.variants, selectedProductTypeId]);
 
   const visibleImages = useMemo(() => {
     if (!selectedColour) return product.images;
