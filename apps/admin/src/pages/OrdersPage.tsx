@@ -14,12 +14,15 @@ interface OrderSummary {
   orderNumber: string;
   customerName: string;
   phone: string;
+  email?: string | null;
   province: string;
   district: string;
   municipality: string;
   wardNo: string;
   streetTole: string;
   deliveryNotes?: string | null;
+  discountNpr?: number;
+  deliveryFeeNpr?: number;
   totalNpr: number;
   status: OrderStatus;
   source?: string;
@@ -40,6 +43,11 @@ interface OrderSummary {
   createdAt: string;
   items: Array<{
     id: string;
+    variantId?: string | null;
+    productTypeId?: string | null;
+    productTypeName?: string | null;
+    blankStockId?: string | null;
+    unitPriceSnapshot?: number;
     productNameSnapshot: string;
     colourSnapshot: string;
     sizeSnapshot: string;
@@ -54,6 +62,7 @@ export function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [products, setProducts] = useState<
     Array<{
       id: string;
@@ -161,7 +170,26 @@ export function OrdersPage() {
     setOrders(data);
   }, [q, statusFilter, sourceFilter]);
 
+  const ensureCreateResourcesLoaded = () => {
+    if (products.length === 0) {
+      adminFetch<typeof products>('/admin/products').then(setProducts).catch(() => {});
+    }
+    if (blankStocks.length === 0) {
+      adminFetch<typeof blankStocks>('/admin/inventory').then(setBlankStocks).catch(() => {});
+    }
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+    if (cities.length === 0) {
+      fetch(`${apiBase}/storefront/pathao/cities`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d)) setCities(d);
+        })
+        .catch(() => {});
+    }
+  };
+
   const openCreateModal = () => {
+    setEditingOrderId(null);
     setCreateError('');
     setNewSource('instagram');
     setNewCustomerName('');
@@ -194,19 +222,95 @@ export function OrdersPage() {
       },
     ]);
     setShowCreateModal(true);
+    ensureCreateResourcesLoaded();
+  };
 
-    if (products.length === 0) {
-      adminFetch<typeof products>('/admin/products').then(setProducts).catch(() => {});
-    }
-    if (blankStocks.length === 0) {
-      adminFetch<typeof blankStocks>('/admin/inventory').then(setBlankStocks).catch(() => {});
-    }
+  const openEditModal = (order: OrderSummary) => {
+    setEditingOrderId(order.id);
+    setCreateError('');
+    setNewSource(order.source || 'website');
+    setNewCustomerName(order.customerName);
+    setNewPhone(order.phone);
+    setNewEmail(order.email || '');
+    setNewAddress(
+      [order.streetTole, order.municipality].filter(Boolean).join(', ') || order.municipality || ''
+    );
+    setNewDeliveryNotes(order.deliveryNotes || '');
+    setNewCityId(order.pathaoCityId ?? '');
+    setNewZoneId(order.pathaoZoneId ?? '');
+    setNewAreaId(order.pathaoAreaId ?? '');
+    setNewZones([]);
+    setNewAreas([]);
+    setNewPaymentMethod(
+      (order.paymentMethod as 'COD' | 'FONEPAY' | 'CASH' | 'BANK_TRANSFER') || 'COD'
+    );
+    setNewPaymentStatus(order.paymentStatus === 'paid' ? 'paid' : 'pending');
+    setNewDeliveryFee(String(order.deliveryFeeNpr ?? 0));
+    setNewDiscount(String(order.discountNpr ?? 0));
+    setNewInternalNotes(order.internalNotes || '');
+    setNewItems(
+      order.items.length > 0
+        ? order.items.map((it) =>
+            it.variantId
+              ? {
+                  isCustom: false,
+                  variantId: it.variantId,
+                  productTypeId: it.productTypeId || '',
+                  customName: '',
+                  colourName: '',
+                  size: 'M',
+                  productTypeName: '',
+                  unitPriceNpr: '0',
+                  blankStockId: '',
+                  quantity: it.quantity,
+                }
+              : {
+                  isCustom: true,
+                  variantId: '',
+                  productTypeId: '',
+                  customName: it.productNameSnapshot,
+                  colourName: it.colourSnapshot,
+                  size: it.sizeSnapshot,
+                  productTypeName: it.productTypeName || '',
+                  unitPriceNpr: String(
+                    it.unitPriceSnapshot ?? Math.round(it.lineTotalNpr / Math.max(1, it.quantity))
+                  ),
+                  blankStockId: it.blankStockId || '',
+                  quantity: it.quantity,
+                }
+          )
+        : [
+            {
+              isCustom: false,
+              variantId: '',
+              productTypeId: '',
+              customName: '',
+              colourName: '',
+              size: 'M',
+              productTypeName: '',
+              unitPriceNpr: '0',
+              blankStockId: '',
+              quantity: 1,
+            },
+          ]
+    );
+    setShowCreateModal(true);
+    ensureCreateResourcesLoaded();
+
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
-    if (cities.length === 0) {
-      fetch(`${apiBase}/storefront/pathao/cities`)
+    if (order.pathaoCityId) {
+      fetch(`${apiBase}/storefront/pathao/cities/${order.pathaoCityId}/zones`)
         .then((r) => r.json())
         .then((d) => {
-          if (Array.isArray(d)) setCities(d);
+          if (Array.isArray(d)) setNewZones(d);
+        })
+        .catch(() => {});
+    }
+    if (order.pathaoZoneId) {
+      fetch(`${apiBase}/storefront/pathao/zones/${order.pathaoZoneId}/areas`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d)) setNewAreas(d);
         })
         .catch(() => {});
     }
@@ -280,8 +384,10 @@ export function OrdersPage() {
       const selectedCity = cities.find((c) => c.city_id === Number(newCityId));
       const selectedZone = newZones.find((z) => z.zone_id === Number(newZoneId));
       const selectedArea = newAreas.find((a) => a.area_id === Number(newAreaId));
-      await adminFetch('/admin/orders', {
-        method: 'POST',
+      const endpoint = editingOrderId ? `/admin/orders/${editingOrderId}` : '/admin/orders';
+      const method = editingOrderId ? 'PATCH' : 'POST';
+      const saved = await adminFetch<OrderSummary>(endpoint, {
+        method,
         body: JSON.stringify({
           source: newSource,
           customerName: newCustomerName,
@@ -307,9 +413,19 @@ export function OrdersPage() {
         }),
       });
       setShowCreateModal(false);
+      if (editingOrderId && selected?.id === editingOrderId) {
+        setSelected(saved);
+      }
+      setEditingOrderId(null);
       await loadOrders();
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create order');
+      setCreateError(
+        err instanceof Error
+          ? err.message
+          : editingOrderId
+          ? 'Failed to update order'
+          : 'Failed to create order'
+      );
     } finally {
       setCreatingOrder(false);
     }
@@ -563,6 +679,13 @@ export function OrdersPage() {
             <div className="flex items-center justify-between border-b pb-3">
               <h2 className="text-lg font-semibold">Order {selected.orderNumber}</h2>
               <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(selected)}
+                  className="border border-charcoal px-2.5 py-1 text-xs font-semibold text-charcoal hover:bg-charcoal hover:text-ivory"
+                >
+                  Edit Order
+                </button>
                 <button type="button" onClick={() => window.print()} className="text-xs underline">
                   Print Packing Slip
                 </button>
@@ -916,8 +1039,17 @@ export function OrdersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto bg-white p-6">
             <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="text-lg font-semibold">Create Manual Order</h2>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="text-sm text-gray-500">
+              <h2 className="text-lg font-semibold">
+                {editingOrderId ? 'Edit Order' : 'Create Manual Order'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setEditingOrderId(null);
+                }}
+                className="text-sm text-gray-500"
+              >
                 Close
               </button>
             </div>
@@ -1430,7 +1562,13 @@ export function OrdersPage() {
                 disabled={creatingOrder}
                 className="w-full bg-terracotta py-2.5 text-xs font-semibold uppercase tracking-wider text-ivory disabled:opacity-50"
               >
-                {creatingOrder ? 'Creating Order...' : 'Create Order & Deduct Inventory'}
+                {creatingOrder
+                  ? editingOrderId
+                    ? 'Saving Changes...'
+                    : 'Creating Order...'
+                  : editingOrderId
+                  ? 'Save Order & Adjust Inventory'
+                  : 'Create Order & Deduct Inventory'}
               </button>
             </form>
           </div>

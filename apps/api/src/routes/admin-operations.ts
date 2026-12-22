@@ -456,6 +456,332 @@ adminOperationsRouter.get(
   }
 );
 
+adminOperationsRouter.patch(
+  '/orders/:id',
+  requirePermission('orders:write'),
+  async (req, res, next) => {
+    try {
+      const parsed = adminCreateOrderSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Invalid order payload', details: parsed.error.flatten() });
+      }
+      const input = parsed.data;
+
+      const updatedOrder = await prisma.$transaction(async (tx) => {
+        const existing = await tx.order.findUniqueOrThrow({
+          where: { id: req.params.id },
+          include: { items: true },
+        });
+
+        const shouldAdjustStock = !['cancelled', 'returned'].includes(existing.status);
+
+        // 1. Restore stock for previous items if order is active
+        if (shouldAdjustStock) {
+          for (const prevItem of existing.items) {
+            const variant = prevItem.variantId
+              ? await tx.productVariant.findUnique({
+                  where: { id: prevItem.variantId },
+                  select: { blankStockId: true },
+                })
+              : null;
+            const restoreBlankId = prevItem.blankStockId ?? variant?.blankStockId ?? null;
+            if (restoreBlankId) {
+              await tx.blankStock.update({
+                where: { id: restoreBlankId },
+                data: { availableQty: { increment: prevItem.quantity } },
+              });
+              await tx.blankStockMovement.create({
+                data: {
+                  blankStockId: restoreBlankId,
+                  delta: prevItem.quantity,
+                  reason: 'manual_adjustment',
+                  note: `Order ${existing.orderNumber} edited — restored ${prevItem.productNameSnapshot}`,
+                  orderId: existing.id,
+                  adminUserId: req.admin!.sub,
+                },
+              });
+            } else if (prevItem.variantId) {
+              await tx.inventory.updateMany({
+                where: { variantId: prevItem.variantId },
+                data: { availableQty: { increment: prevItem.quantity } },
+              });
+              await tx.inventoryMovement.create({
+                data: {
+                  variantId: prevItem.variantId,
+                  delta: prevItem.quantity,
+                  reason: 'manual_adjustment',
+                  note: `Order ${existing.orderNumber} edited — restored ${prevItem.productNameSnapshot}`,
+                  orderId: existing.id,
+                  adminUserId: req.admin!.sub,
+                },
+              });
+            }
+          }
+        }
+
+        // 2. Delete previous order items
+        await tx.orderItem.deleteMany({ where: { orderId: existing.id } });
+
+        // 3. Validate & deduct stock for new items
+        let subtotalNpr = 0;
+        const orderItemsData: Array<{
+          productId: string | null;
+          variantId: string | null;
+          productNameSnapshot: string;
+          colourSnapshot: string;
+          sizeSnapshot: string;
+          productTypeId: string | null;
+          productTypeName: string | null;
+          blankStockId: string | null;
+          skuSnapshot: string;
+          regularPriceSnapshot: number;
+          unitPriceSnapshot: number;
+          quantity: number;
+          lineTotalNpr: number;
+        }> = [];
+        const blankMovementsToLog: Array<{
+          blankStockId: string;
+          quantity: number;
+          label: string;
+        }> = [];
+        const legacyMovementsToLog: Array<{ variantId: string; quantity: number }> = [];
+
+        const catalogItems = input.items
+          .filter((i): i is Extract<typeof i, { isCustom?: false }> => !i.isCustom)
+          .sort((a, b) => a.variantId.localeCompare(b.variantId));
+        const customItems = input.items.filter(
+          (i): i is Extract<typeof i, { isCustom: true }> => Boolean(i.isCustom)
+        );
+
+        for (const item of catalogItems) {
+          const variant = await tx.productVariant.findUniqueOrThrow({
+            where: { id: item.variantId },
+            include: {
+              product: { include: { offers: true, productTypes: { include: { productType: true } } } },
+            },
+          });
+
+          const resolvedBlank = await resolveBlankStockForSelection(tx, {
+            categoryId: variant.product.categoryId,
+            productTypeId: item.productTypeId || null,
+            colourName: variant.colourName,
+            size: variant.size,
+            fallbackBlankStockId: variant.blankStockId,
+          });
+          const blankStockId = resolvedBlank?.id ?? null;
+
+          if (shouldAdjustStock) {
+            if (blankStockId) {
+              const lockedRows = await tx.$queryRaw<
+                Array<{ id: string; available_qty: number; is_active: boolean }>
+              >`SELECT id, available_qty, is_active FROM blank_stock WHERE id = ${blankStockId} FOR UPDATE`;
+              const blank = lockedRows[0];
+              if (!blank || !blank.is_active || blank.available_qty < item.quantity) {
+                throw Object.assign(
+                  new Error(
+                    `Insufficient blank stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+                  ),
+                  { status: 409 }
+                );
+              }
+              await tx.blankStock.update({
+                where: { id: blankStockId },
+                data: { availableQty: { decrement: item.quantity } },
+              });
+              blankMovementsToLog.push({
+                blankStockId,
+                quantity: item.quantity,
+                label: `${variant.product.name} (${variant.colourName}/${variant.size})`,
+              });
+            } else if (variant.blankStockId) {
+              throw Object.assign(
+                new Error(
+                  `Insufficient blank stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+                ),
+                { status: 409 }
+              );
+            } else {
+              const lockedRows = await tx.$queryRaw<
+                Array<{ variant_id: string; available_qty: number }>
+              >`SELECT variant_id, available_qty FROM inventory WHERE variant_id = ${item.variantId} FOR UPDATE`;
+              const inv = lockedRows[0];
+              if (!inv || inv.available_qty < item.quantity) {
+                throw Object.assign(
+                  new Error(
+                    `Insufficient stock for ${variant.product.name} (${variant.colourName}/${variant.size}).`
+                  ),
+                  { status: 409 }
+                );
+              }
+              await tx.inventory.update({
+                where: { variantId: variant.id },
+                data: { availableQty: { decrement: item.quantity } },
+              });
+              legacyMovementsToLog.push({ variantId: variant.id, quantity: item.quantity });
+            }
+          }
+
+          const matchedType = item.productTypeId
+            ? variant.product.productTypes.find((pt) => pt.productTypeId === item.productTypeId)
+            : undefined;
+          const pricing = resolveProductPrice(
+            matchedType ? matchedType.priceNpr : variant.product.basePriceNpr,
+            variant.priceOverrideNpr,
+            variant.product.offers,
+            variant.id
+          );
+          const lineTotalNpr = pricing.effectivePriceNpr * item.quantity;
+          subtotalNpr += lineTotalNpr;
+
+          orderItemsData.push({
+            productId: variant.productId,
+            variantId: variant.id,
+            productNameSnapshot: variant.product.name,
+            colourSnapshot: variant.colourName,
+            sizeSnapshot: variant.size,
+            productTypeId: matchedType?.productTypeId || null,
+            productTypeName: matchedType?.productType.name || null,
+            blankStockId,
+            skuSnapshot: variant.sku,
+            regularPriceSnapshot: pricing.regularPriceNpr,
+            unitPriceSnapshot: pricing.effectivePriceNpr,
+            quantity: item.quantity,
+            lineTotalNpr,
+          });
+        }
+
+        for (const item of customItems) {
+          if (shouldAdjustStock && item.blankStockId) {
+            const lockedRows = await tx.$queryRaw<
+              Array<{ id: string; available_qty: number; is_active: boolean }>
+            >`SELECT id, available_qty, is_active FROM blank_stock WHERE id = ${item.blankStockId} FOR UPDATE`;
+            const blank = lockedRows[0];
+            if (!blank || !blank.is_active || blank.available_qty < item.quantity) {
+              throw Object.assign(
+                new Error(
+                  `Insufficient blank stock for custom item ${item.customName} (${item.colourName}/${item.size}).`
+                ),
+                { status: 409 }
+              );
+            }
+            await tx.blankStock.update({
+              where: { id: item.blankStockId },
+              data: { availableQty: { decrement: item.quantity } },
+            });
+            blankMovementsToLog.push({
+              blankStockId: item.blankStockId,
+              quantity: item.quantity,
+              label: `${item.customName} (${item.colourName}/${item.size})`,
+            });
+          }
+
+          const lineTotalNpr = item.unitPriceNpr * item.quantity;
+          subtotalNpr += lineTotalNpr;
+          orderItemsData.push({
+            productId: null,
+            variantId: null,
+            productNameSnapshot: item.customName,
+            colourSnapshot: item.colourName,
+            sizeSnapshot: item.size,
+            productTypeId: null,
+            productTypeName: item.productTypeName || null,
+            blankStockId: item.blankStockId || null,
+            skuSnapshot: 'CUSTOM',
+            regularPriceSnapshot: item.unitPriceNpr,
+            unitPriceSnapshot: item.unitPriceNpr,
+            quantity: item.quantity,
+            lineTotalNpr,
+          });
+        }
+
+        const discountNpr = Math.min(input.discountNpr || 0, subtotalNpr);
+        const deliveryFeeNpr =
+          typeof input.deliveryFeeNpr === 'number'
+            ? input.deliveryFeeNpr
+            : existing.deliveryFeeNpr;
+        const totalNpr = Math.max(0, subtotalNpr - discountNpr + deliveryFeeNpr);
+
+        const resolvedDistrict = input.pathaoCityName || existing.district;
+        const resolvedProvince =
+          input.pathaoZoneName || input.pathaoCityName || existing.province;
+
+        const order = await tx.order.update({
+          where: { id: existing.id },
+          data: {
+            customerName: input.customerName,
+            phone: input.phone,
+            email: input.email || null,
+            province: resolvedProvince,
+            district: resolvedDistrict,
+            municipality: input.address,
+            deliveryNotes: input.deliveryNotes || null,
+            pathaoCityId: input.pathaoCityId ?? null,
+            pathaoCityName: input.pathaoCityName || null,
+            pathaoZoneId: input.pathaoZoneId ?? null,
+            pathaoZoneName: input.pathaoZoneName || null,
+            pathaoAreaId: input.pathaoAreaId ?? null,
+            pathaoAreaName: input.pathaoAreaName || null,
+            subtotalNpr,
+            discountNpr,
+            deliveryFeeNpr,
+            totalNpr,
+            paymentMethod: input.paymentMethod,
+            paymentStatus: input.paymentStatus,
+            source: input.source,
+            internalNotes: input.internalNotes || null,
+            items: { create: orderItemsData },
+            history: {
+              create: {
+                status: existing.status,
+                note: 'Order details/items edited by admin',
+                changedByAdminId: req.admin!.sub,
+              },
+            },
+          },
+          include: {
+            items: true,
+            history: {
+              orderBy: { createdAt: 'asc' },
+              include: { changedByAdmin: { select: { name: true, email: true } } },
+            },
+          },
+        });
+
+        for (const m of blankMovementsToLog) {
+          await tx.blankStockMovement.create({
+            data: {
+              blankStockId: m.blankStockId,
+              delta: -m.quantity,
+              reason: 'manual_adjustment',
+              note: `Order ${existing.orderNumber} edited — ${m.label}`,
+              orderId: existing.id,
+              adminUserId: req.admin!.sub,
+            },
+          });
+        }
+        for (const m of legacyMovementsToLog) {
+          await tx.inventoryMovement.create({
+            data: {
+              variantId: m.variantId,
+              delta: -m.quantity,
+              reason: 'manual_adjustment',
+              note: `Order ${existing.orderNumber} edited`,
+              orderId: existing.id,
+              adminUserId: req.admin!.sub,
+            },
+          });
+        }
+
+        return order;
+      });
+
+      res.json(updatedOrder);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminOperationsRouter.delete(
   '/orders/:id',
   requirePermission('orders:write'),
