@@ -937,6 +937,7 @@ adminOperationsRouter.get('/reviews', requirePermission('sections:read'), async 
   try {
     res.json(
       await prisma.customerReview.findMany({
+        include: { product: { select: { id: true, name: true, slug: true } } },
         orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
       })
     );

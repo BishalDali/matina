@@ -10,6 +10,10 @@ interface BrandInfo {
   desktopLogoUrl?: string;
   mobileLogoUrl?: string;
   svgIconUrl?: string;
+  instagramHandle?: string;
+  instagramUrl?: string;
+  tiktokHandle?: string;
+  tiktokUrl?: string;
 }
 
 export function Footer() {
@@ -24,6 +28,14 @@ export function Footer() {
   }, []);
 
   const logoSrc = brand?.desktopLogoUrl || brand?.mobileLogoUrl || brand?.svgIconUrl;
+  const instagramUrl = brand?.instagramUrl?.trim() || 'https://instagram.com/matina.clo';
+  const instagramLabel = brand?.instagramHandle?.trim() || '@matina.clo';
+  const tiktokUrl =
+    brand?.tiktokUrl?.trim() ||
+    (brand?.tiktokHandle?.trim()
+      ? `https://www.tiktok.com/@${brand.tiktokHandle.trim().replace(/^@/, '')}`
+      : '');
+  const tiktokLabel = brand?.tiktokHandle?.trim() || 'TikTok';
 
   return (
     <footer className="border-t border-cream bg-stone/75 text-charcoal">
@@ -81,14 +93,34 @@ export function Footer() {
           <ul className="mt-4 space-y-2.5 text-sm">
             <li>
               <a
-                href="https://instagram.com/matina.clo"
+                href={instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-terracotta"
               >
-                Instagram (@matina.clo)
+                Instagram ({instagramLabel})
               </a>
             </li>
+            {tiktokUrl && (
+              <li>
+                <a
+                  href={tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 hover:text-terracotta"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07Z" />
+                  </svg>
+                  <span>TikTok{tiktokLabel && tiktokLabel !== 'TikTok' ? ` (${tiktokLabel})` : ''}</span>
+                </a>
+              </li>
+            )}
             <li><Link href="/policies/privacy-policy" className="hover:text-terracotta">Privacy Policy</Link></li>
             <li><Link href="/policies/terms-conditions" className="hover:text-terracotta">Terms &amp; Conditions</Link></li>
           </ul>

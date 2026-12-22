@@ -1,7 +1,10 @@
 import { Router } from 'express';
+import path from 'path';
+import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import { resolveProductPrice } from '../lib/pricing';
 import { resolveVariantStock } from '../lib/blank-stock';
+import { imageUpload, PUBLIC_UPLOAD_DIR, storeImageAsWebp } from '../lib/uploads';
 import {
   fetchPathaoAreas,
   fetchPathaoCities,
@@ -9,6 +12,17 @@ import {
 } from '../lib/pathao';
 
 export const storefrontRouter = Router();
+
+const reviewUpload = imageUpload(5 * 1024 * 1024);
+const REVIEW_UPLOAD_DIR = path.join(PUBLIC_UPLOAD_DIR, 'reviews');
+
+const reviewRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many review submissions, please try again later.' },
+});
 
 function formatProductCard(product: {
   id: string;
@@ -18,7 +32,7 @@ function formatProductCard(product: {
   badges: string[];
   isFeatured: boolean;
   category: { id: string; name: string; slug: string };
-  images: Array<{ url: string; altText: string | null; imageType?: string }>;
+  images: Array<{ url: string; altText: string | null; imageType?: string; colourName?: string | null }>;
   offers: Array<{
     variantId: string | null;
     offerPriceNpr: number;
@@ -52,8 +66,16 @@ function formatProductCard(product: {
     (sum, v) => sum + resolveVariantStock(v).availableQty,
     0
   );
+  const imageColourSet = new Set(
+    product.images
+      .map((i) => i.colourName?.trim().toLowerCase())
+      .filter((c): c is string => Boolean(c))
+  );
   const coloursMap = new Map<string, string>();
   for (const v of activeVariants) {
+    if (imageColourSet.size > 0 && !imageColourSet.has(v.colourName.trim().toLowerCase())) {
+      continue;
+    }
     coloursMap.set(v.colourName, v.colourHex);
   }
 
@@ -384,12 +406,17 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
         offers: true,
         productTypes: {
           include: { productType: true },
-          orderBy: [{ priceNpr: 'asc' }, { displayOrder: 'asc' }],
+          orderBy: [{ productType: { displayOrder: 'asc' } }, { displayOrder: 'asc' }, { priceNpr: 'asc' }],
         },
         variants: {
           where: { isActive: true },
           include: { blankStock: true, inventory: true },
           orderBy: [{ colourName: 'asc' }, { size: 'asc' }],
+        },
+        reviews: {
+          where: { isActive: true },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
         },
       },
     });
@@ -402,12 +429,16 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
 
     const activeProductTypes = (product.productTypes || [])
       .filter((pt) => pt.productType.isActive)
+      .sort((a, b) => a.productType.displayOrder - b.productType.displayOrder || a.displayOrder - b.displayOrder)
       .map((pt) => ({
         id: pt.productTypeId,
         name: pt.productType.name,
         slug: pt.productType.slug,
         priceNpr: pt.priceNpr,
-        fabricCare: pt.fabricCare || null,
+        displayOrder: pt.productType.displayOrder,
+        fabricCare: pt.fabricCare || pt.productType.fabricCare || null,
+        sizeChartImageUrl: pt.productType.sizeChartImageUrl || null,
+        sizeChartJson: pt.productType.sizeChartJson ?? null,
       }));
 
     const categoryBlanks =
@@ -435,7 +466,17 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
       });
     }
 
-    const variants = product.variants.map((v) => {
+    const imageColourSet = new Set(
+      product.images
+        .map((img) => img.colourName?.trim().toLowerCase())
+        .filter((c): c is string => Boolean(c))
+    );
+    const visibleVariants =
+      imageColourSet.size > 0
+        ? product.variants.filter((v) => imageColourSet.has(v.colourName.trim().toLowerCase()))
+        : product.variants;
+
+    const variants = visibleVariants.map((v) => {
       const defaultStock = resolveVariantStock(v);
       let stockByType: Record<
         string,
@@ -528,6 +569,19 @@ storefrontRouter.get('/products/:slug', async (req, res, next) => {
       productTypes: activeProductTypes,
       ...basePricing,
       variants,
+      reviews: (product.reviews || []).map((r) => ({
+        id: r.id,
+        authorName: r.authorName,
+        rating: r.rating,
+        quote: r.quote,
+        proofImageUrl: r.proofImageUrl,
+        imageUrls: Array.isArray(r.imageUrlsJson)
+          ? (r.imageUrlsJson as string[])
+          : r.proofImageUrl
+          ? [r.proofImageUrl]
+          : [],
+        createdAt: r.createdAt,
+      })),
       relatedProducts: relatedRaw.map(formatProductCard),
     });
   } catch (err) {
@@ -617,6 +671,91 @@ storefrontRouter.get('/pathao/zones/:zoneId/areas', async (req, res, next) => {
       return res.status(400).json({ error: 'Valid zoneId required' });
     }
     res.json(await fetchPathaoAreas(zoneId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Customer Product Reviews
+storefrontRouter.post(
+  '/reviews/upload',
+  reviewRateLimit,
+  reviewUpload.single('file'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
+      }
+      const filename = await storeImageAsWebp({
+        buffer: req.file.buffer,
+        allowed: ['jpeg', 'png', 'webp'],
+        dir: REVIEW_UPLOAD_DIR,
+        maxWidth: 1600,
+        quality: 82,
+      });
+      res.status(201).json({ url: `/uploads/reviews/${filename}` });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+storefrontRouter.post('/products/:slug/reviews', reviewRateLimit, async (req, res, next) => {
+  try {
+    const product = await prisma.product.findUnique({
+      where: { slug: req.params.slug },
+      select: { id: true, name: true, status: true },
+    });
+    if (!product || product.status !== 'published') {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const { authorName, rating, quote, imageUrls } = req.body as {
+      authorName?: string;
+      rating?: number;
+      quote?: string;
+      imageUrls?: string[];
+    };
+
+    const cleanQuote = String(quote || '').trim();
+    const numRating = Number(rating);
+    const cleanImages = Array.isArray(imageUrls)
+      ? imageUrls.map((u) => String(u || '').trim()).filter((u) => u.startsWith('/uploads/reviews/'))
+      : [];
+
+    if (cleanImages.length === 0) {
+      return res.status(400).json({ error: 'At least one product image is required.' });
+    }
+    if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
+      return res.status(400).json({ error: 'Rating must be between 1 and 5 stars.' });
+    }
+    if (cleanQuote.length < 3) {
+      return res.status(400).json({ error: 'Please write a review description.' });
+    }
+
+    const cleanAuthor = String(authorName || '').trim() || 'Matina Customer';
+    const created = await prisma.customerReview.create({
+      data: {
+        productId: product.id,
+        authorName: cleanAuthor.slice(0, 80),
+        itemLabel: product.name,
+        proofImageUrl: cleanImages[0],
+        imageUrlsJson: cleanImages,
+        rating: numRating,
+        quote: cleanQuote.slice(0, 2000),
+        isActive: true,
+      },
+    });
+
+    res.status(201).json({
+      id: created.id,
+      authorName: created.authorName,
+      rating: created.rating,
+      quote: created.quote,
+      proofImageUrl: created.proofImageUrl,
+      imageUrls: cleanImages,
+      createdAt: created.createdAt,
+    });
   } catch (err) {
     next(err);
   }

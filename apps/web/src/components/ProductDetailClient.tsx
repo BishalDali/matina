@@ -2,8 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, Star, Upload, X } from 'lucide-react';
 import { formatNPR } from '@matina/shared';
+import { API_URL, apiFetch } from '@/lib/api';
 import { useCart } from './CartContext';
 import { ProductCard, ProductCardProps } from './ProductCard';
 
@@ -55,6 +56,17 @@ export interface ProductDetailData {
     slug: string;
     priceNpr: number;
     fabricCare?: string | null;
+    sizeChartImageUrl?: string | null;
+    sizeChartJson?: CategorySizeChartRow[] | null;
+  }>;
+  reviews?: Array<{
+    id: string;
+    authorName: string;
+    rating: number;
+    quote: string;
+    proofImageUrl?: string | null;
+    imageUrls?: string[];
+    createdAt: string;
   }>;
   regularPriceNpr: number;
   effectivePriceNpr: number;
@@ -126,10 +138,24 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [showFullCategoryChart, setShowFullCategoryChart] = useState(false);
   const [diagramZoomOpen, setDiagramZoomOpen] = useState(false);
+  const [reviews, setReviews] = useState(product.reviews || []);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewAuthor, setReviewAuthor] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewQuote, setReviewQuote] = useState('');
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [uploadingReviewImg, setUploadingReviewImg] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
-  const categoryChartRows = Array.isArray(product.category.sizeChartJson)
-    ? product.category.sizeChartJson
-    : [];
+  const categoryChartRows =
+    selectedProductType?.sizeChartJson && selectedProductType.sizeChartJson.length > 0
+      ? selectedProductType.sizeChartJson
+      : Array.isArray(product.category.sizeChartJson)
+      ? product.category.sizeChartJson
+      : [];
+  const activeSizeChartImageUrl =
+    selectedProductType?.sizeChartImageUrl || product.category.sizeChartImageUrl || null;
   const selectedSizeRow = categoryChartRows.find(
     (r) => r.size.trim().toLowerCase() === selectedSize.trim().toLowerCase()
   );
@@ -487,8 +513,8 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
             </div>
           </div>
 
-          {/* Category Size Chart & Fit Note */}
-          {(selectedSizeRow || categoryChartRows.length > 0 || product.category.sizeChartImageUrl) && (
+          {/* Category / Product Type Size Chart & Fit Note */}
+          {(selectedSizeRow || categoryChartRows.length > 0 || activeSizeChartImageUrl) && (
             <div className="mt-4 border border-cream bg-stone/35 p-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex-1 space-y-2.5">
@@ -539,7 +565,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                   )}
                 </div>
 
-                {product.category.sizeChartImageUrl && (
+                {activeSizeChartImageUrl && (
                   <button
                     type="button"
                     onClick={() => setDiagramZoomOpen(true)}
@@ -547,8 +573,8 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                     title="Click to enlarge measurement guide"
                   >
                     <img
-                      src={product.category.sizeChartImageUrl}
-                      alt={`${product.category.name} measurement guide`}
+                      src={activeSizeChartImageUrl}
+                      alt={`${selectedProductType?.name || product.category.name} measurement guide`}
                       className="h-28 w-full object-contain sm:h-24"
                     />
                     <span className="mt-1 block text-center text-[10px] font-medium uppercase tracking-wider text-charcoal/60 group-hover:text-terracotta">
@@ -592,7 +618,7 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
             </div>
           )}
 
-          {diagramZoomOpen && product.category.sizeChartImageUrl && (
+          {diagramZoomOpen && activeSizeChartImageUrl && (
             <div
               className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/85 p-4 backdrop-blur-sm"
               onClick={() => setDiagramZoomOpen(false)}
@@ -610,8 +636,8 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
                   <X className="h-4 w-4" />
                 </button>
                 <img
-                  src={product.category.sizeChartImageUrl}
-                  alt={`${product.category.name} measurement guide`}
+                  src={activeSizeChartImageUrl}
+                  alt={`${selectedProductType?.name || product.category.name} measurement guide`}
                   className="max-h-[80vh] w-auto object-contain"
                 />
               </div>
@@ -721,6 +747,303 @@ export function ProductDetailClient({ product }: { product: ProductDetailData })
           </div>
         </div>
       </div>
+
+      {/* Customer Reviews */}
+      <section className="mt-14 border-t border-cream pt-10 sm:mt-20 sm:pt-12">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-2xl font-medium text-charcoal sm:text-3xl">
+              Customer Reviews
+            </h2>
+            <p className="mt-1 text-xs text-charcoal/70">
+              {reviews.length > 0
+                ? `${reviews.length} verified review${reviews.length > 1 ? 's' : ''} · Average ${(
+                    reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+                  ).toFixed(1)} / 5`
+                : 'No reviews yet. Be the first to share your fit & photos!'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowReviewForm((prev) => !prev);
+              setReviewFeedback(null);
+            }}
+            className="border border-charcoal bg-ivory px-4 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal hover:bg-charcoal hover:text-ivory"
+          >
+            {showReviewForm ? 'Cancel' : 'Write a Review'}
+          </button>
+        </div>
+
+        {showReviewForm && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setReviewFeedback(null);
+              if (reviewImages.length === 0) {
+                setReviewFeedback({
+                  type: 'err',
+                  msg: 'Please upload at least one product image.',
+                });
+                return;
+              }
+              if (!reviewQuote.trim()) {
+                setReviewFeedback({
+                  type: 'err',
+                  msg: 'Please enter your review description.',
+                });
+                return;
+              }
+              setSubmittingReview(true);
+              try {
+                const created = await apiFetch<{
+                  id: string;
+                  authorName: string;
+                  rating: number;
+                  quote: string;
+                  proofImageUrl?: string | null;
+                  imageUrls?: string[];
+                  createdAt: string;
+                }>(`/storefront/products/${product.slug}/reviews`, {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    authorName: reviewAuthor.trim() || undefined,
+                    rating: reviewRating,
+                    quote: reviewQuote.trim(),
+                    imageUrls: reviewImages,
+                  }),
+                });
+                setReviews((prev) => [created, ...prev]);
+                setReviewAuthor('');
+                setReviewRating(5);
+                setReviewQuote('');
+                setReviewImages([]);
+                setShowReviewForm(false);
+                setReviewFeedback({ type: 'ok', msg: 'Thank you! Your review has been posted.' });
+              } catch (err) {
+                setReviewFeedback({
+                  type: 'err',
+                  msg: err instanceof Error ? err.message : 'Failed to submit review.',
+                });
+              } finally {
+                setSubmittingReview(false);
+              }
+            }}
+            className="mt-6 space-y-4 border border-cream bg-stone/40 p-5"
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-charcoal/70">
+                  Your Name (Optional)
+                </label>
+                <input
+                  value={reviewAuthor}
+                  onChange={(e) => setReviewAuthor(e.target.value)}
+                  placeholder="e.g. Aayush"
+                  className="w-full border border-cream bg-ivory px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-charcoal/70">
+                  Rating (1–5 Stars) *
+                </label>
+                <div className="flex items-center gap-1.5 pt-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      className="p-0.5"
+                      aria-label={`Rate ${star} stars`}
+                    >
+                      <Star
+                        className={`h-6 w-6 ${
+                          star <= reviewRating
+                            ? 'fill-terracotta text-terracotta'
+                            : 'text-charcoal/25'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-charcoal/70">
+                Review Description *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={reviewQuote}
+                onChange={(e) => setReviewQuote(e.target.value)}
+                placeholder="Share how the fabric, print, and sizing feel..."
+                className="w-full border border-cream bg-ivory px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-charcoal/70">
+                Product Photos * (At least 1 image required)
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 border border-charcoal bg-ivory px-3 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal hover:bg-charcoal hover:text-ivory">
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingReviewImg ? 'Uploading...' : 'Upload Photo(s)'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingReviewImg}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files || []);
+                      if (files.length === 0) return;
+                      setUploadingReviewImg(true);
+                      setReviewFeedback(null);
+                      try {
+                        for (const file of files) {
+                          const fd = new FormData();
+                          fd.append('file', file);
+                          const res = await fetch(`${API_URL}/storefront/reviews/upload`, {
+                            method: 'POST',
+                            body: fd,
+                          });
+                          if (!res.ok) {
+                            const errBody = await res.json().catch(() => ({}));
+                            throw new Error(errBody.error || 'Image upload failed');
+                          }
+                          const data = (await res.json()) as { url: string };
+                          setReviewImages((prev) => [...prev, data.url]);
+                        }
+                      } catch (err) {
+                        setReviewFeedback({
+                          type: 'err',
+                          msg: err instanceof Error ? err.message : 'Image upload failed',
+                        });
+                      } finally {
+                        setUploadingReviewImg(false);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
+
+                {reviewImages.map((imgUrl, idx) => (
+                  <div key={idx} className="relative h-16 w-16 border border-cream bg-white">
+                    <img
+                      src={imgUrl}
+                      alt={`Review upload ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReviewImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-charcoal text-[10px] text-white"
+                      aria-label="Remove image"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {reviewFeedback && (
+              <p
+                className={`text-xs font-medium ${
+                  reviewFeedback.type === 'ok' ? 'text-emerald-800' : 'text-red-700'
+                }`}
+              >
+                {reviewFeedback.msg}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submittingReview || uploadingReviewImg}
+              className="bg-terracotta px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-ivory hover:bg-maroon disabled:opacity-50"
+            >
+              {submittingReview ? 'Submitting...' : 'Submit Review'}
+            </button>
+          </form>
+        )}
+
+        {reviewFeedback && !showReviewForm && (
+          <p
+            className={`mt-3 text-xs font-medium ${
+              reviewFeedback.type === 'ok' ? 'text-emerald-800' : 'text-red-700'
+            }`}
+          >
+            {reviewFeedback.msg}
+          </p>
+        )}
+
+        {reviews.length > 0 && (
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {reviews.map((rev) => {
+              const imgs =
+                rev.imageUrls && rev.imageUrls.length > 0
+                  ? rev.imageUrls
+                  : rev.proofImageUrl
+                  ? [rev.proofImageUrl]
+                  : [];
+              return (
+                <article
+                  key={rev.id}
+                  className="flex flex-col justify-between border border-cream bg-stone/35 p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`h-3.5 w-3.5 ${
+                              s <= rev.rating
+                                ? 'fill-terracotta text-terracotta'
+                                : 'text-charcoal/20'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[11px] text-charcoal/50">
+                        {new Date(rev.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <p className="mt-2.5 text-sm leading-relaxed text-charcoal/85">{rev.quote}</p>
+                    {imgs.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {imgs.map((imgUrl, idx) => (
+                          <a
+                            key={idx}
+                            href={imgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block h-16 w-16 overflow-hidden border border-cream bg-white"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`Review by ${rev.authorName}`}
+                              className="h-full w-full object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-charcoal/65">
+                    — {rev.authorName}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Related Products */}
       {product.relatedProducts.length > 0 && (

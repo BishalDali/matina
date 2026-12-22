@@ -499,7 +499,16 @@ adminCatalogueRouter.post(
   requirePermission('products:write'),
   async (req, res, next) => {
     try {
-      const { name, slug, description, displayOrder = 0, isActive = true } = req.body;
+      const {
+        name,
+        slug,
+        description,
+        sizeChartImageUrl,
+        sizeChartJson,
+        fabricCare,
+        displayOrder = 0,
+        isActive = true,
+      } = req.body;
       const item = await prisma.productType.create({
         data: {
           name: String(name).trim(),
@@ -508,6 +517,9 @@ adminCatalogueRouter.post(
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-'),
           description: description ? String(description).trim() : null,
+          sizeChartImageUrl: sizeChartImageUrl ? String(sizeChartImageUrl).trim() : null,
+          sizeChartJson: sizeChartJson ?? undefined,
+          fabricCare: fabricCare ? String(fabricCare).trim() : null,
           displayOrder: Number(displayOrder) || 0,
           isActive: Boolean(isActive),
         },
@@ -534,6 +546,17 @@ adminCatalogueRouter.patch(
       }
       if (req.body.description !== undefined) {
         data.description = req.body.description ? String(req.body.description).trim() : null;
+      }
+      if (req.body.sizeChartImageUrl !== undefined) {
+        data.sizeChartImageUrl = req.body.sizeChartImageUrl
+          ? String(req.body.sizeChartImageUrl).trim()
+          : null;
+      }
+      if (req.body.sizeChartJson !== undefined) {
+        data.sizeChartJson = req.body.sizeChartJson;
+      }
+      if (req.body.fabricCare !== undefined) {
+        data.fabricCare = req.body.fabricCare ? String(req.body.fabricCare).trim() : null;
       }
       if (req.body.displayOrder !== undefined) {
         data.displayOrder = Number(req.body.displayOrder) || 0;

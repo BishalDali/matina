@@ -8,6 +8,7 @@ import { ProductsPage } from './pages/ProductsPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { BannersPage } from './pages/BannersPage';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { ProductTypesPage } from './pages/ProductTypesPage';
 import { OffersPage } from './pages/OffersPage';
 import { SectionsPage } from './pages/SectionsPage';
 import { CustomOrdersPage } from './pages/CustomOrdersPage';
@@ -39,28 +40,7 @@ function ProtectedRoutes() {
         <Route path="/banners" element={<BannersPage />} />
         <Route path="/sections" element={<SectionsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
-        <Route
-          path="/product-types"
-          element={
-            <CrudResourcePage
-              title="Product Types"
-              endpoint="/admin/product-types"
-              columns={[
-                { key: 'name', label: 'Name' },
-                { key: 'slug', label: 'Slug' },
-                { key: 'displayOrder', label: 'Order' },
-                { key: '_count.products', label: 'Products' },
-              ]}
-              toggleField={{ key: 'isActive', label: 'Active' }}
-              createFields={[
-                { key: 'name', label: 'Type Name (e.g. Oversized, Regular Fit)', required: true },
-                { key: 'slug', label: 'Slug', required: true },
-                { key: 'description', label: 'Description' },
-                { key: 'displayOrder', label: 'Display Order', type: 'number' },
-              ]}
-            />
-          }
-        />
+        <Route path="/product-types" element={<ProductTypesPage />} />
         <Route
           path="/collections"
           element={
