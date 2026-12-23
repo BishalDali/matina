@@ -31,6 +31,8 @@ adminCatalogueRouter.get(
         totalOrders,
         pendingOrders,
         revenueAgg,
+        costAgg,
+        deliveredRevenueAgg,
         recentOrders,
         bestsellers,
         inventoryRows,
@@ -45,6 +47,23 @@ adminCatalogueRouter.get(
             status: { notIn: ['cancelled', 'returned'] },
           },
           _sum: { totalNpr: true },
+        }),
+        prisma.order.aggregate({
+          where: {
+            createdAt: { gte: since },
+            status: { notIn: ['cancelled', 'returned'] },
+            actualCostNpr: { not: null },
+          },
+          _sum: { actualCostNpr: true },
+          _count: { actualCostNpr: true },
+        }),
+        prisma.order.aggregate({
+          where: {
+            createdAt: { gte: since },
+            status: 'delivered',
+            actualCostNpr: { not: null },
+          },
+          _sum: { totalNpr: true, actualCostNpr: true },
         }),
         prisma.order.findMany({
           take: 8,
@@ -87,10 +106,19 @@ adminCatalogueRouter.get(
         (r) => r.availableQty > 0 && r.availableQty <= r.lowStockThreshold
       );
 
+      const totalActualCostNpr = costAgg._sum.actualCostNpr ?? 0;
+      const costTrackedOrdersCount = costAgg._count.actualCostNpr ?? 0;
+      const deliveredNetProfitNpr =
+        (deliveredRevenueAgg._sum.totalNpr ?? 0) -
+        (deliveredRevenueAgg._sum.actualCostNpr ?? 0);
+
       res.json({
         totalOrders,
         pendingOrders,
         totalRevenueNpr: revenueAgg._sum.totalNpr ?? 0,
+        totalActualCostNpr,
+        costTrackedOrdersCount,
+        deliveredNetProfitNpr,
         lowStockCount: lowStock.length,
         outOfStockCount: outOfStock.length,
         lowStockVariants: lowStock.slice(0, 10),

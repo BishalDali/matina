@@ -24,6 +24,7 @@ interface OrderSummary {
   discountNpr?: number;
   deliveryFeeNpr?: number;
   totalNpr: number;
+  actualCostNpr?: number | null;
   status: OrderStatus;
   source?: string;
   paymentMethod?: string;
@@ -143,6 +144,7 @@ export function OrdersPage() {
   const [nextStatus, setNextStatus] = useState<OrderStatus>('confirmed');
   const [statusNote, setStatusNote] = useState('');
   const [trackingUrl, setTrackingUrl] = useState('');
+  const [actualCostNpr, setActualCostNpr] = useState('');
   const [dispatchToPathao, setDispatchToPathao] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
@@ -452,6 +454,9 @@ export function OrdersPage() {
           status: nextStatus,
           note: statusNote,
           trackingUrl: trackingUrl.trim(),
+          ...(nextStatus === 'delivered' && actualCostNpr.trim() !== ''
+            ? { actualCostNpr: Math.max(0, Math.round(Number(actualCostNpr) || 0)) }
+            : {}),
           dispatchToPathao: willDispatch,
           ...(overrideCityId ? { pathaoCityId: Number(overrideCityId) } : {}),
           ...(selectedCity ? { pathaoCityName: selectedCity.city_name } : {}),
@@ -591,6 +596,7 @@ export function OrdersPage() {
                       onClick={() => {
                         setSelected(o);
                         setNextStatus(o.status);
+                        setActualCostNpr(o.actualCostNpr != null ? String(o.actualCostNpr) : '');
                         setTrackingUrl(o.trackingUrl || '');
                         setStatusNote('');
                         setStatusError('');
@@ -717,6 +723,11 @@ export function OrdersPage() {
                 {selected.fonepayTraceId && (
                   <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-emerald-800">
                     Trace ID: {selected.fonepayTraceId}
+                  </span>
+                )}
+                {selected.actualCostNpr != null && (
+                  <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
+                    Actual Cost: {formatNPR(selected.actualCostNpr)}
                   </span>
                 )}
               </div>
@@ -1008,6 +1019,24 @@ export function OrdersPage() {
                   />
                   <p className="mt-1 text-[11px] text-gray-500">
                     Customers will see live Pathao tracking directly on their order status page.
+                  </p>
+                </div>
+              )}
+              {nextStatus === 'delivered' && (
+                <div className="border border-emerald-200 bg-emerald-50/40 p-3">
+                  <label className="mb-1 block text-xs font-semibold uppercase text-emerald-900">
+                    Actual Cost Borne (NPR) — Optional
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={actualCostNpr}
+                    onChange={(e) => setActualCostNpr(e.target.value)}
+                    placeholder="e.g. 1250 (blank + print + packaging + delivery)"
+                    className="w-full border bg-white px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-emerald-800">
+                    Tracked in Dashboard Overview to calculate total cost &amp; delivered net profit.
                   </p>
                 </div>
               )}

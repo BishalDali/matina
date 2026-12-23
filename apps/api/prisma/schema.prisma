@@ -557,6 +557,7 @@ model Order {
   couponCode     String?     @map("coupon_code")
   deliveryFeeNpr Int         @map("delivery_fee_npr")
   totalNpr       Int         @map("total_npr")
+  actualCostNpr  Int?        @map("actual_cost_npr")
   paymentMethod   String      @default("COD") @map("payment_method")
   paymentStatus   String      @default("pending") @map("payment_status") // pending | paid | failed
   paymentProofUrl String?     @map("payment_proof_url")

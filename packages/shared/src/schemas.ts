@@ -118,6 +118,7 @@ export const orderStatusUpdateSchema = z.object({
   itemWeight: z.string().trim().max(10).optional(),
   itemDescription: z.string().trim().max(250).optional(),
   amountToCollect: z.number().min(0).optional(),
+  actualCostNpr: z.number().int().min(0).nullable().optional(),
 });
 
 export const adminPasswordSchema = z

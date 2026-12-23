@@ -6,6 +6,9 @@ interface DashboardData {
   totalOrders: number;
   pendingOrders: number;
   totalRevenueNpr: number;
+  totalActualCostNpr: number;
+  costTrackedOrdersCount: number;
+  deliveredNetProfitNpr: number;
   lowStockCount: number;
   outOfStockCount: number;
   bestsellers: Array<{ id: string; name: string; salesCount: number; basePriceNpr: number }>;
@@ -49,7 +52,7 @@ export function DashboardPage() {
 
       {data && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
             <div className="border bg-white p-4">
               <p className="text-xs uppercase text-gray-500">Total Orders</p>
               <p className="mt-1 text-2xl font-semibold">{data.totalOrders}</p>
@@ -61,6 +64,22 @@ export function DashboardPage() {
             <div className="border bg-white p-4">
               <p className="text-xs uppercase text-gray-500">Revenue</p>
               <p className="mt-1 text-2xl font-semibold">{formatNPR(data.totalRevenueNpr)}</p>
+            </div>
+            <div className="border bg-white p-4">
+              <p className="text-xs uppercase text-gray-500">Actual Cost</p>
+              <p className="mt-1 text-2xl font-semibold text-charcoal">
+                {formatNPR(data.totalActualCostNpr || 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-gray-400">
+                {data.costTrackedOrdersCount || 0} order(s) tracked
+              </p>
+            </div>
+            <div className="border bg-white p-4">
+              <p className="text-xs uppercase text-gray-500">Delivered Profit</p>
+              <p className="mt-1 text-2xl font-semibold text-emerald-800">
+                {formatNPR(data.deliveredNetProfitNpr || 0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-gray-400">On cost-tracked delivered</p>
             </div>
             <div className="border bg-white p-4">
               <p className="text-xs uppercase text-gray-500">Low Stock Variants</p>

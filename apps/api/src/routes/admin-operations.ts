@@ -847,6 +847,7 @@ adminOperationsRouter.patch(
         itemWeight,
         itemDescription,
         amountToCollect,
+        actualCostNpr,
       } = orderStatusUpdateSchema.parse(req.body);
 
       const existingOrder = await prisma.order.findUniqueOrThrow({
@@ -978,6 +979,7 @@ adminOperationsRouter.patch(
           where: { id: order.id },
           data: {
             status,
+            ...(actualCostNpr !== undefined ? { actualCostNpr } : {}),
             ...(resolvedTrackingUrl !== null ? { trackingUrl: resolvedTrackingUrl } : {}),
             ...(pathaoCityId ? { pathaoCityId } : {}),
             ...(pathaoCityName ? { pathaoCityName } : {}),
