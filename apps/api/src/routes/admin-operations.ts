@@ -848,6 +848,7 @@ adminOperationsRouter.patch(
         itemDescription,
         amountToCollect,
         actualCostNpr,
+        itemCosts,
       } = orderStatusUpdateSchema.parse(req.body);
 
       const existingOrder = await prisma.order.findUniqueOrThrow({
@@ -975,11 +976,31 @@ adminOperationsRouter.patch(
           }
         }
 
+        let computedOrderCost = actualCostNpr;
+        if (Array.isArray(itemCosts) && itemCosts.length > 0) {
+          for (const ic of itemCosts) {
+            await tx.orderItem.updateMany({
+              where: { id: ic.orderItemId, orderId: order.id },
+              data: { actualCostNpr: ic.actualCostNpr },
+            });
+          }
+          if (computedOrderCost === undefined) {
+            const refreshedItems = await tx.orderItem.findMany({
+              where: { orderId: order.id },
+              select: { actualCostNpr: true },
+            });
+            const hasAny = refreshedItems.some((it) => it.actualCostNpr !== null);
+            computedOrderCost = hasAny
+              ? refreshedItems.reduce((sum, it) => sum + (it.actualCostNpr ?? 0), 0)
+              : null;
+          }
+        }
+
         const nextOrder = await tx.order.update({
           where: { id: order.id },
           data: {
             status,
-            ...(actualCostNpr !== undefined ? { actualCostNpr } : {}),
+            ...(computedOrderCost !== undefined ? { actualCostNpr: computedOrderCost } : {}),
             ...(resolvedTrackingUrl !== null ? { trackingUrl: resolvedTrackingUrl } : {}),
             ...(pathaoCityId ? { pathaoCityId } : {}),
             ...(pathaoCityName ? { pathaoCityName } : {}),

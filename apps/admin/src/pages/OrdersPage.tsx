@@ -54,6 +54,7 @@ interface OrderSummary {
     sizeSnapshot: string;
     quantity: number;
     lineTotalNpr: number;
+    actualCostNpr?: number | null;
   }>;
 }
 
@@ -145,6 +146,7 @@ export function OrdersPage() {
   const [statusNote, setStatusNote] = useState('');
   const [trackingUrl, setTrackingUrl] = useState('');
   const [actualCostNpr, setActualCostNpr] = useState('');
+  const [itemCostMap, setItemCostMap] = useState<Record<string, string>>({});
   const [dispatchToPathao, setDispatchToPathao] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
@@ -454,8 +456,21 @@ export function OrdersPage() {
           status: nextStatus,
           note: statusNote,
           trackingUrl: trackingUrl.trim(),
-          ...(nextStatus === 'delivered' && actualCostNpr.trim() !== ''
-            ? { actualCostNpr: Math.max(0, Math.round(Number(actualCostNpr) || 0)) }
+          ...(nextStatus === 'delivered' &&
+          (actualCostNpr.trim() !== '' ||
+            Object.values(itemCostMap).some((v) => v.trim() !== ''))
+            ? {
+                ...(actualCostNpr.trim() !== ''
+                  ? { actualCostNpr: Math.max(0, Math.round(Number(actualCostNpr) || 0)) }
+                  : {}),
+                itemCosts: selected.items.map((it) => ({
+                  orderItemId: it.id,
+                  actualCostNpr:
+                    (itemCostMap[it.id] ?? '').trim() !== ''
+                      ? Math.max(0, Math.round(Number(itemCostMap[it.id]) || 0))
+                      : null,
+                })),
+              }
             : {}),
           dispatchToPathao: willDispatch,
           ...(overrideCityId ? { pathaoCityId: Number(overrideCityId) } : {}),
@@ -597,6 +612,12 @@ export function OrdersPage() {
                         setSelected(o);
                         setNextStatus(o.status);
                         setActualCostNpr(o.actualCostNpr != null ? String(o.actualCostNpr) : '');
+                        const nextItemCosts: Record<string, string> = {};
+                        for (const it of o.items) {
+                          nextItemCosts[it.id] =
+                            it.actualCostNpr != null ? String(it.actualCostNpr) : '';
+                        }
+                        setItemCostMap(nextItemCosts);
                         setTrackingUrl(o.trackingUrl || '');
                         setStatusNote('');
                         setStatusError('');
@@ -793,8 +814,16 @@ export function OrdersPage() {
               <p className="text-xs font-semibold uppercase text-gray-500">Items</p>
               <ul className="mt-2 space-y-1 text-sm">
                 {selected.items.map((it) => (
-                  <li key={it.id} className="flex justify-between">
-                    <span>{it.productNameSnapshot} ({it.colourSnapshot} / {it.sizeSnapshot}) &times; {it.quantity}</span>
+                  <li key={it.id} className="flex justify-between gap-2">
+                    <span>
+                      {it.productNameSnapshot} ({it.colourSnapshot} / {it.sizeSnapshot}) &times;{' '}
+                      {it.quantity}
+                      {it.actualCostNpr != null && (
+                        <span className="ml-2 text-xs text-amber-800">
+                          (Cost: {formatNPR(it.actualCostNpr)})
+                        </span>
+                      )}
+                    </span>
                     <span>{formatNPR(it.lineTotalNpr)}</span>
                   </li>
                 ))}
@@ -1023,19 +1052,61 @@ export function OrdersPage() {
                 </div>
               )}
               {nextStatus === 'delivered' && (
-                <div className="border border-emerald-200 bg-emerald-50/40 p-3">
-                  <label className="mb-1 block text-xs font-semibold uppercase text-emerald-900">
-                    Actual Cost Borne (NPR) — Optional
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={actualCostNpr}
-                    onChange={(e) => setActualCostNpr(e.target.value)}
-                    placeholder="e.g. 1250 (blank + print + packaging + delivery)"
-                    className="w-full border bg-white px-3 py-2 text-sm"
-                  />
-                  <p className="mt-1 text-[11px] text-emerald-800">
+                <div className="space-y-2.5 border border-emerald-200 bg-emerald-50/40 p-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold uppercase text-emerald-900">
+                      Actual Cost Borne per Item (NPR) — Optional
+                    </label>
+                    <span className="text-xs font-semibold text-emerald-900">
+                      Total: {formatNPR(Number(actualCostNpr) || 0)}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {selected.items.map((it) => (
+                      <div key={it.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="flex-1 truncate text-charcoal">
+                          {it.productNameSnapshot} ({it.colourSnapshot}/{it.sizeSnapshot}) &times;{' '}
+                          {it.quantity}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={itemCostMap[it.id] ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const nextMap = { ...itemCostMap, [it.id]: val };
+                            setItemCostMap(nextMap);
+                            const hasAny = Object.values(nextMap).some((v) => v.trim() !== '');
+                            if (hasAny) {
+                              const sum = Object.values(nextMap).reduce(
+                                (s, v) => s + (v.trim() !== '' ? Math.max(0, Number(v) || 0) : 0),
+                                0
+                              );
+                              setActualCostNpr(String(Math.round(sum)));
+                            } else {
+                              setActualCostNpr('');
+                            }
+                          }}
+                          placeholder="Cost (NPR)"
+                          className="w-32 border bg-white px-2 py-1 text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-emerald-200/70 pt-2">
+                    <span className="text-[11px] font-medium text-emerald-900">
+                      Total Order Cost Override (NPR):
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={actualCostNpr}
+                      onChange={(e) => setActualCostNpr(e.target.value)}
+                      placeholder="Auto-summed"
+                      className="w-32 border bg-white px-2 py-1 text-xs"
+                    />
+                  </div>
+                  <p className="text-[11px] text-emerald-800">
                     Tracked in Dashboard Overview to calculate total cost &amp; delivered net profit.
                   </p>
                 </div>

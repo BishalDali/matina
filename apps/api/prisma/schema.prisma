@@ -611,6 +611,7 @@ model OrderItem {
   unitPriceSnapshot    Int             @map("unit_price_snapshot")
   quantity             Int
   lineTotalNpr         Int             @map("line_total_npr")
+  actualCostNpr        Int?            @map("actual_cost_npr")
 
   @@map("order_items")
 }
